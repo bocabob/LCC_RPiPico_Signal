@@ -190,9 +190,9 @@ eight events one by one. The library has room for 34 producer ranges: 32 masts a
 
 ### 7.1 The map
 
-The Logic node's settings stay where `logic_node_spec.md` 7.1 puts them, but for the track circuits received on a
-32 KB chip (ours): there are 32 of them, not 8, after the conditionals as on a 64 KB chip, and 144–335 is unused on
-both chips. The signal settings follow them:
+The Logic node's settings stay where `logic_node_spec.md` 7.1 puts them, with 32 track circuits received after the
+conditionals on a 32 KB chip, or 64 on a 64 KB chip. The signal settings follow them, in the space that the Logic
+node keeps for EventScript:
 
 | Space 253 | 32 KB chip | 64 KB chip |
 |---|---|---|
@@ -205,8 +205,7 @@ both chips. The signal settings follow them:
 | Protected region (Node Standard §7.1) | 32704– | 65472– |
 | Live status (7.4) | 0x100000– | 0x100000– |
 
-The 32 KB chip is full: the EventScript space of `logic_node_spec.md` holds the masts here. More than 32 track
-circuits would need room taken from the masts' settings. On a 64 KB chip the space kept for EventScript is
+The 32 KB chip is full. More than 32 track circuits would need room taken from the masts' settings. On a 64 KB chip the space kept for EventScript is
 39872–64255.
 
 Every setting keeps its name, so JMRI restores a Logic node's backup, or the other build's, by name. The track
@@ -368,7 +367,8 @@ Bench tests with real strings are phase L4's next step.
 16. Lamp Description of 16 characters (7.2).
 17. The converter's way with masts: packed heads, a line for each 32H, block files that disable them, and
     `--masts-of` choosing groups by the masts their actions set (9).
-18. 32 track circuits received on a 32 KB chip, after the conditionals (7.1).
+18. 32 track circuits received on a 32 KB chip, after the conditionals (7.1), as on the Logic node since
+    `logic_node_spec.md` v0.7.
 
 ## 13. Phases
 

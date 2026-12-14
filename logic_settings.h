@@ -27,7 +27,7 @@
 #define LOGIC_NODE_CIRCUITS 64          /* track circuits received */
 #elif I2C_DEVICESIZE == 32768
 #define LOGIC_NODE_CONDITIONALS 64
-#define LOGIC_NODE_CIRCUITS 32          /* Signal: the Logic node has 8 (signal_node_spec.md 7.1) */
+#define LOGIC_NODE_CIRCUITS 32
 #else
 #error "The Signal node needs a 32 KB or 64 KB settings chip: set I2C_DEVICESIZE in BoardSettings.h"
 #endif
@@ -66,7 +66,7 @@ typedef struct {
     uint8_t clock;                      /* 0 none, 1 default fast clock, 2 real time, 3 and 4 alternates */
     uint8_t spare1[13];
 
-    uint8_t unused[192];                /* where the Logic node's 32 KB layout has its track circuits received */
+    uint8_t unused[192];                /* where a 32 KB chip had its 8 track circuits received, before 0xA2 */
     struct {
         char description[16];
         uint8_t event[8][8];            /* one for each speed */
@@ -85,7 +85,7 @@ typedef struct {
 
     uint8_t spare2[240];
     LogicStoredConditional conditional[LOGIC_NODE_CONDITIONALS];
-    LogicStoredCircuit circuitReceived[LOGIC_NODE_CIRCUITS];   /* Signal: after the conditionals on both chips */
+    LogicStoredCircuit circuitReceived[LOGIC_NODE_CIRCUITS];   /* after the conditionals on both chips */
     SignalSettings signal;              /* Signal: the 32H's Rule to Aspect and Individual Lamp Control */
 } LogicSettings;
 
@@ -111,13 +111,13 @@ static_assert(sizeof(LogicSettings) == 39872, "the end of the settings");
 /*
  * The four saved state records (8.3), on the chip but not in the CDI. One is written a page at a
  * time: the chip's page, 64 bytes on a 24LC256 and 128 on a 24LC512. A record is a whole number of
- * pages and starts on one, so no page is shared by two records. Signal: a record is 256 bytes on
- * both chips, for the masts' rules and the lamps (signal_node_spec.md 8).
+ * pages and starts on one, so no page is shared by two records. Signal: a record also holds the
+ * masts' rules and the lamps (signal_node_spec.md 8).
  */
 #define LOGIC_RECORDS 4
 #define LOGIC_RECORD_BYTES 256
 #if I2C_DEVICESIZE == 32768
-#define LOGIC_RECORDS_ADDRESS 31680     /* Signal: the last 1 KB below the protected bytes */
+#define LOGIC_RECORDS_ADDRESS 31680     /* the last 1 KB below the protected bytes */
 #define LOGIC_PAGE_BYTES 64
 #else
 #define LOGIC_RECORDS_ADDRESS 64256

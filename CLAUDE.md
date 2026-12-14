@@ -81,7 +81,7 @@ signals are plain C without Arduino or LCC includes, so that they run in PC test
 - **States are saved only while the logic runs,** never during startup (§8.3).
 - **Writing the defaults ends with the first page,** so a power cut halfway is noticed at the next boot.
 - **Two builds,** chosen by `I2C_DEVICESIZE` in `BoardSettings.h`: 32768 (64 conditionals, 32 received track
-  circuits; the Logic node has 8) or 65536 (128 and 64). Both put the track circuits received after the
+  circuits) or 65536 (128 and 64). Both put the track circuits received after the
   conditionals, and 144–335 is unused; the 32 KB chip has no byte to spare. Both have all 32 heads and 32 lamp heads; saved records are 256 bytes in both. The line is inside `#ifndef`, so the PC tests build both with `-D`. To compile
   the other one without editing the file, give arduino-cli `--build-property compiler.c.extra_flags=-DI2C_DEVICESIZE=32768`
   and the same for `compiler.cpp.extra_flags`, with a build path of its own.

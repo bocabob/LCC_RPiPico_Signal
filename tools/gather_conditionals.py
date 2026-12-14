@@ -11,7 +11,7 @@ Each BACKUP is a file saved with "Backup..." in a node's configuration window in
     Signal LCC-32H   software rev-C1c
 
 --chip 64 is for a node built for a 64 KB settings chip: 128 conditionals and 64 received track circuits,
-rather than 64 and 32 (a Logic node's 32 KB build has 8). Backups of other nodes, and those after --also, are only read: the report says which nodes use the events that
+rather than 64 and 32. Backups of other nodes, and those after --also, are only read: the report says which nodes use the events that
 the moved conditionals send and watch. A file given twice counts once. It writes, in FOLDER (by default "converted", next to the first backup):
 
     logic_node_restore.txt   restore it onto this node with "Restore..." in JMRI, then press "Save Changes".
