@@ -1,0 +1,876 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="http://openlcb.org/trunk/prototypes/xml/xslt/cdi.xsl"?>
+<cdi xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://openlcb.org/schema/cdi/1/4/cdi.xsd">
+    <identification>
+        <manufacturer>Gamble</manufacturer>
+        <model>Signal Controller</model>
+        <hardwareVersion>3.0</hardwareVersion>
+        <softwareVersion>35.1</softwareVersion>
+    </identification>
+    <acdi/>
+    <segment origin="0" space="253">
+        <name>Node</name>
+        <group>
+            <name>Node ID</name>
+            <description>User-provided description of the node</description>
+            <string size="63">
+                <name>Node Name</name>
+            </string>
+            <string size="64">
+                <name>Node Description</name>
+            </string>
+        </group>
+    </segment>
+    <segment origin="127" space="253">
+        <name>Reset Control</name>
+        <int size="1">
+            <name>At the next reset</name>
+            <default>238</default>
+            <map>
+                <relation><property>238</property><value>Normal Operation</value></relation>
+                <relation><property>255</property><value>Clear everything back to factory defaults</value></relation>
+            </map>
+        </int>
+    </segment>
+    <segment origin="128" space="253">
+        <name>Logic Settings</name>
+        <int size="1">
+            <name>At Startup</name>
+            <description>States are always remembered through a power cut. Asking also finds what changed while the power was off. Repeating sends everything that still applies again, which can throw turnouts.</description>
+            <default>1</default>
+            <map>
+                <relation><property>0</property><value>Remember only</value></relation>
+                <relation><property>1</property><value>Ask the layout</value></relation>
+                <relation><property>2</property><value>Ask the layout, then repeat what applies</value></relation>
+            </map>
+        </int>
+        <int size="1">
+            <name>Wait for Answers</name>
+            <description>Seconds to wait after the last question.</description>
+            <min>1</min>
+            <max>60</max>
+            <default>3</default>
+        </int>
+        <int size="1">
+            <name>Clock</name>
+            <description>The fast clock that Clock Times follow. A change takes effect at the next restart.</description>
+            <default>0</default>
+            <map>
+                <relation><property>0</property><value>None</value></relation>
+                <relation><property>1</property><value>Default fast clock</value></relation>
+                <relation><property>2</property><value>Default real-time clock</value></relation>
+                <relation><property>3</property><value>Alternate clock 1</value></relation>
+                <relation><property>4</property><value>Alternate clock 2</value></relation>
+            </map>
+        </int>
+    </segment>
+    <segment origin="144" space="253">
+        <name>Track Circuits Received</name>
+        <group replication="8">
+            <name>Circuits</name>
+            <repname></repname>
+            <string size="16">
+                <name>Description</name>
+            </string>
+            <eventid>
+                <name>Link</name>
+                <description>The sending circuit's Stop event. The seven events after it are the other speeds.</description>
+            </eventid>
+        </group>
+    </segment>
+    <segment origin="336" space="253">
+        <name>Track Circuits Sent</name>
+        <description>Events to copy into the actions of conditionals, one for each speed. Give the Stop event to the node that receives the circuit.</description>
+        <group replication="8">
+            <name>Circuits</name>
+            <repname></repname>
+            <string size="16">
+                <name>Description</name>
+            </string>
+            <eventid>
+                <name>Stop</name>
+            </eventid>
+            <eventid>
+                <name>Restricting/Tumble Down</name>
+            </eventid>
+            <eventid>
+                <name>Slow</name>
+            </eventid>
+            <eventid>
+                <name>Medium</name>
+            </eventid>
+            <eventid>
+                <name>Limited</name>
+            </eventid>
+            <eventid>
+                <name>Approach</name>
+            </eventid>
+            <eventid>
+                <name>Approach Medium</name>
+            </eventid>
+            <eventid>
+                <name>Clear/Proceed</name>
+            </eventid>
+        </group>
+    </segment>
+    <segment origin="976" space="253">
+        <name>Clock Times</name>
+        <description>Spans of time on the fast clock chosen in Logic Settings. A variable whose Source is a Clock time is true inside its span. A span may cross midnight; Until is not included. A span from a time until the same time is not used.</description>
+        <group replication="8">
+            <name>Clock Times</name>
+            <repname>Time </repname>
+            <string size="16">
+                <name>Description</name>
+            </string>
+            <int size="1" offset="4">
+                <name>From hour</name>
+                <min>0</min>
+                <max>23</max>
+                <default>0</default>
+            </int>
+            <int size="1">
+                <name>From minute</name>
+                <min>0</min>
+                <max>59</max>
+                <default>0</default>
+            </int>
+            <int size="1">
+                <name>Until hour</name>
+                <min>0</min>
+                <max>23</max>
+                <default>0</default>
+            </int>
+            <int size="1">
+                <name>Until minute</name>
+                <min>0</min>
+                <max>59</max>
+                <default>0</default>
+            </int>
+        </group>
+    </segment>
+    <segment origin="1168" space="253">
+        <name>Lines</name>
+        <description>The board's 16 lines: pins 1-4 and 7-10 of IO1 are lines 1-8, those of IO2 are lines 9-16. They are 3.3 V Pico pins: relays, lamps and motors need a driver board. Up to four lines can each drive a string of 64 pixels for the signal heads, through a 5 V level shifter. Line 16 is the Blue button's pin on a v3.0 board; on a v2.95 board lines 14 and 15 are the Blue and Gold buttons' pins: don't use those for pixels.</description>
+        <group replication="16">
+            <name>Lines</name>
+            <repname></repname>
+            <string size="16">
+                <name>Description</name>
+            </string>
+            <int size="1">
+                <name>Function</name>
+                <description>An input sends its events when it changes. An output follows its events, also those this node's conditionals and masts send. An input on when high has no pull-down: drive it both ways. A pixel string lights the signal heads and lamps whose Line is this one: RGB order for WS2811 driver boards (lamps 1-3 are its outputs 1-3), GRB order for WS2812 pixels (lamps 1-3 are red, green and blue). The events are not used. Only the first four pixel strings are driven.</description>
+                <default>0</default>
+                <map>
+                    <relation><property>0</property><value>Not used</value></relation>
+                    <relation><property>1</property><value>Input, on when low (pull-up)</value></relation>
+                    <relation><property>2</property><value>Input, on when high</value></relation>
+                    <relation><property>3</property><value>Output, high when on</value></relation>
+                    <relation><property>4</property><value>Output, low when on</value></relation>
+                    <relation><property>5</property><value>Pixel string, RGB order (WS2811)</value></relation>
+                    <relation><property>6</property><value>Pixel string, GRB order (WS2812)</value></relation>
+                </map>
+            </int>
+            <int size="2">
+                <name>Time</name>
+                <description>In units of 10 ms. For an input, the debounce: 0 is 30 ms. For an output, a pulse: the On event turns it on for this long. 0 holds it on until the Off event.</description>
+                <min>0</min>
+                <max>65535</max>
+                <default>0</default>
+            </int>
+            <eventid offset="5">
+                <name>On event</name>
+            </eventid>
+            <eventid>
+                <name>Off event</name>
+            </eventid>
+        </group>
+    </segment>
+    <segment origin="2048" space="253">
+        <name>Conditionals</name>
+        <group replication="64">
+            <name>Conditionals</name>
+            <repname></repname>
+            <string size="32">
+                <name>Description</name>
+            </string>
+            <int size="1">
+                <name>Group Function</name>
+                <description>Blocked: not used. Consecutive conditionals set to Group, up to and including one set to Last, are one group.</description>
+                <default>0</default>
+                <map>
+                    <relation><property>0</property><value>Blocked</value></relation>
+                    <relation><property>1</property><value>Group</value></relation>
+                    <relation><property>2</property><value>Last (Single)</value></relation>
+                </map>
+            </int>
+            <group>
+                <name>Variable 1</name>
+                <int size="1">
+                    <name>Trigger</name>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>On Variable Change</value></relation>
+                        <relation><property>1</property><value>On Matching Event</value></relation>
+                        <relation><property>2</property><value>None</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Source</name>
+                    <description>What sets this variable. The two events below are used only with the first choice.</description>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>The variable's own events</value></relation>
+                        <relation><property>1</property><value>Track Circuit 1</value></relation>
+                        <relation><property>2</property><value>Track Circuit 2</value></relation>
+                        <relation><property>3</property><value>Track Circuit 3</value></relation>
+                        <relation><property>4</property><value>Track Circuit 4</value></relation>
+                        <relation><property>5</property><value>Track Circuit 5</value></relation>
+                        <relation><property>6</property><value>Track Circuit 6</value></relation>
+                        <relation><property>7</property><value>Track Circuit 7</value></relation>
+                        <relation><property>8</property><value>Track Circuit 8</value></relation>
+                        <relation><property>32</property><value>A line is on</value></relation>
+                        <relation><property>33</property><value>Another conditional is true</value></relation>
+                        <relation><property>34</property><value>A clock time</value></relation>
+                        <relation><property>35</property><value>Startup is finished</value></relation>
+                        <relation><property>36</property><value>The track circuit in Number</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Track Speed</name>
+                    <description>For a Track Circuit: true at this speed, false at any other.</description>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>Stop</value></relation>
+                        <relation><property>1</property><value>Restricting/Tumble Down</value></relation>
+                        <relation><property>2</property><value>Slow</value></relation>
+                        <relation><property>3</property><value>Medium</value></relation>
+                        <relation><property>4</property><value>Limited</value></relation>
+                        <relation><property>5</property><value>Approach</value></relation>
+                        <relation><property>6</property><value>Approach Medium</value></relation>
+                        <relation><property>7</property><value>Clear/Proceed</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Number</name>
+                    <description>Which line (1-16), other conditional (1-64), clock time (1-8) or track circuit received (1-8).</description>
+                    <min>0</min>
+                    <max>64</max>
+                    <default>0</default>
+                </int>
+                <eventid>
+                    <name>Event to set true</name>
+                </eventid>
+                <eventid>
+                    <name>Event to set false</name>
+                </eventid>
+            </group>
+            <int size="1">
+                <name>Logic Function</name>
+                <default>0</default>
+                <map>
+                    <relation><property>0</property><value>V1 AND V2</value></relation>
+                    <relation><property>1</property><value>V1 OR V2</value></relation>
+                    <relation><property>2</property><value>V1 XOR V2</value></relation>
+                    <relation><property>3</property><value>V1 AND V2 =&gt; change</value></relation>
+                    <relation><property>4</property><value>V1 OR V2 =&gt; change</value></relation>
+                    <relation><property>5</property><value>V1 AND then V2</value></relation>
+                    <relation><property>6</property><value>V1 only</value></relation>
+                    <relation><property>7</property><value>V2 only</value></relation>
+                    <relation><property>8</property><value>null =&gt; true</value></relation>
+                </map>
+            </int>
+            <group>
+                <name>Variable 2</name>
+                <int size="1">
+                    <name>Trigger</name>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>On Variable Change</value></relation>
+                        <relation><property>1</property><value>On Matching Event</value></relation>
+                        <relation><property>2</property><value>None</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Source</name>
+                    <description>What sets this variable. The two events below are used only with the first choice.</description>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>The variable's own events</value></relation>
+                        <relation><property>1</property><value>Track Circuit 1</value></relation>
+                        <relation><property>2</property><value>Track Circuit 2</value></relation>
+                        <relation><property>3</property><value>Track Circuit 3</value></relation>
+                        <relation><property>4</property><value>Track Circuit 4</value></relation>
+                        <relation><property>5</property><value>Track Circuit 5</value></relation>
+                        <relation><property>6</property><value>Track Circuit 6</value></relation>
+                        <relation><property>7</property><value>Track Circuit 7</value></relation>
+                        <relation><property>8</property><value>Track Circuit 8</value></relation>
+                        <relation><property>32</property><value>A line is on</value></relation>
+                        <relation><property>33</property><value>Another conditional is true</value></relation>
+                        <relation><property>34</property><value>A clock time</value></relation>
+                        <relation><property>35</property><value>Startup is finished</value></relation>
+                        <relation><property>36</property><value>The track circuit in Number</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Track Speed</name>
+                    <description>For a Track Circuit: true at this speed, false at any other.</description>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>Stop</value></relation>
+                        <relation><property>1</property><value>Restricting/Tumble Down</value></relation>
+                        <relation><property>2</property><value>Slow</value></relation>
+                        <relation><property>3</property><value>Medium</value></relation>
+                        <relation><property>4</property><value>Limited</value></relation>
+                        <relation><property>5</property><value>Approach</value></relation>
+                        <relation><property>6</property><value>Approach Medium</value></relation>
+                        <relation><property>7</property><value>Clear/Proceed</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Number</name>
+                    <description>Which line (1-16), other conditional (1-64), clock time (1-8) or track circuit received (1-8).</description>
+                    <min>0</min>
+                    <max>64</max>
+                    <default>0</default>
+                </int>
+                <eventid>
+                    <name>Event to set true</name>
+                </eventid>
+                <eventid>
+                    <name>Event to set false</name>
+                </eventid>
+            </group>
+            <int size="1">
+                <name>Action when True</name>
+                <default>0</default>
+                <map>
+                    <relation><property>0</property><value>Send then Exit Group</value></relation>
+                    <relation><property>1</property><value>Send then Evaluate Next</value></relation>
+                    <relation><property>2</property><value>Exit Group</value></relation>
+                    <relation><property>3</property><value>Evaluate Next</value></relation>
+                    <relation><property>4</property><value>Send then Send Next</value></relation>
+                </map>
+            </int>
+            <int size="1">
+                <name>Action when False</name>
+                <default>3</default>
+                <map>
+                    <relation><property>0</property><value>Send then Exit Group</value></relation>
+                    <relation><property>1</property><value>Send then Evaluate Next</value></relation>
+                    <relation><property>2</property><value>Exit Group</value></relation>
+                    <relation><property>3</property><value>Evaluate Next</value></relation>
+                    <relation><property>4</property><value>Send then Send Next</value></relation>
+                </map>
+            </int>
+            <group>
+                <name>Delay</name>
+                <description>For the actions below that are sent after a delay.</description>
+                <int size="2">
+                    <name>Time</name>
+                    <min>0</min>
+                    <max>60000</max>
+                    <default>0</default>
+                </int>
+                <int size="1">
+                    <name>Units</name>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>Milliseconds</value></relation>
+                        <relation><property>1</property><value>Seconds</value></relation>
+                        <relation><property>2</property><value>Minutes</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Retriggerable</name>
+                    <description>Yes: triggered again while it runs, the delay starts over.</description>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>No</value></relation>
+                        <relation><property>1</property><value>Yes</value></relation>
+                    </map>
+                </int>
+            </group>
+            <group replication="4">
+                <name>Actions</name>
+                <repname></repname>
+                <int size="1">
+                    <name>Send</name>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>None</value></relation>
+                        <relation><property>1</property><value>Immediately</value></relation>
+                        <relation><property>2</property><value>After delay</value></relation>
+                        <relation><property>3</property><value>Immediate if True</value></relation>
+                        <relation><property>4</property><value>Immediate if False</value></relation>
+                        <relation><property>5</property><value>Delayed if True</value></relation>
+                        <relation><property>6</property><value>Delayed if False</value></relation>
+                    </map>
+                </int>
+                <eventid>
+                    <name>Event</name>
+                </eventid>
+            </group>
+        </group>
+    </segment>
+    <segment origin="9472" space="253">
+        <name>Rule to Aspect</name>
+        <description>Signal masts, set up as on an RR-CirKits Signal LCC-32H, so that a 32H's masts restore here from a JMRI backup. A mast is an Enabled head and the heads Linked to Previous right after it: the Enabled head's rules are the mast's, and each head of the mast lights its own lamps for each rule. A head is one pixel on a line's pixel string, and its three lamps are the pixel's three outputs.</description>
+        <group replication="32">
+            <name>Signal Heads</name>
+            <repname>Head</repname>
+            <int size="1">
+                <name>Signal Processing</name>
+                <description>Enabled: this head starts a mast. Linked to Previous: one more head of the mast above it, for its lamps only. Disabled: dark, and in no mast.</description>
+                <default>0</default>
+                <map>
+                    <relation><property>0</property><value>Disabled</value></relation>
+                    <relation><property>1</property><value>Enabled</value></relation>
+                    <relation><property>2</property><value>Linked to Previous</value></relation>
+                </map>
+            </int>
+            <int size="1">
+                <name>Position</name>
+                <description>The head's pixel on its line's string, 1-64. 0: the head is not shown, but its mast still works.</description>
+                <min>0</min>
+                <max>64</max>
+            </int>
+            <int size="1">
+                <name>Line</name>
+                <description>The line whose pixel string the head is on. Set that line's Function to a pixel string.</description>
+                <min>1</min>
+                <max>16</max>
+                <default>1</default>
+            </int>
+            <string size="32">
+                <name>Signal Description</name>
+            </string>
+            <eventid>
+                <name>Link Address</name>
+                <description>(P) Enabled heads: the Stop event of the track circuit that tells the next signal back what this mast allows. The mast sends it plus the rule's Track Speed (0-7). Copy it into that node's track circuit Link Address.</description>
+            </eventid>
+            <int size="1">
+                <name>Lamp Fade</name>
+                <description>Incandescent: the lamps take a moment to come on and go off.</description>
+                <default>0</default>
+                <map>
+                    <relation><property>0</property><value>None</value></relation>
+                    <relation><property>1</property><value>Incandescent</value></relation>
+                </map>
+            </int>
+            <int size="1">
+                <name>Lamp 1 Intensity (0-255)</name>
+                <min>0</min>
+                <max>255</max>
+                <default>128</default>
+            </int>
+            <int size="1">
+                <name>Lamp 2 Intensity (0-255)</name>
+                <min>0</min>
+                <max>255</max>
+                <default>128</default>
+            </int>
+            <int size="1">
+                <name>Lamp 3 Intensity (0-255)</name>
+                <min>0</min>
+                <max>255</max>
+                <default>128</default>
+            </int>
+            <group replication="16" offset="1">
+                <name>Rule</name>
+                <description>Enabled heads: the mast's rules. Linked heads: only each rule's Appearance is used.</description>
+                <repname>Rule</repname>
+                <int size="1">
+                    <name>Rule Name</name>
+                    <description>Disabled: the rule is not used.</description>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>Disabled</value></relation>
+                        <relation><property>1</property><value>1-Stop</value></relation>
+                        <relation><property>2</property><value>2-Take Siding</value></relation>
+                        <relation><property>3</property><value>3-Stop Orders</value></relation>
+                        <relation><property>4</property><value>4-Stop Proceed</value></relation>
+                        <relation><property>5</property><value>5-Restricting</value></relation>
+                        <relation><property>6</property><value>6-Permissive</value></relation>
+                        <relation><property>7</property><value>7-Slow-Approach</value></relation>
+                        <relation><property>8</property><value>8-Slow</value></relation>
+                        <relation><property>9</property><value>9-Slow-Medium</value></relation>
+                        <relation><property>10</property><value>10-Slow-Limited</value></relation>
+                        <relation><property>11</property><value>11-Slow-Clear</value></relation>
+                        <relation><property>12</property><value>12-Medium-Approach</value></relation>
+                        <relation><property>13</property><value>13-Medium-Slow</value></relation>
+                        <relation><property>14</property><value>14-Medium</value></relation>
+                        <relation><property>15</property><value>15-Medium-Limited</value></relation>
+                        <relation><property>16</property><value>16-Medium-Clear</value></relation>
+                        <relation><property>17</property><value>17-Limited-Approach</value></relation>
+                        <relation><property>18</property><value>18-Limited-Slow</value></relation>
+                        <relation><property>19</property><value>19-Limited-Medium</value></relation>
+                        <relation><property>20</property><value>20-Limited</value></relation>
+                        <relation><property>21</property><value>21-Limited-Clear</value></relation>
+                        <relation><property>22</property><value>22-Approach</value></relation>
+                        <relation><property>23</property><value>23-Advance-Approach</value></relation>
+                        <relation><property>24</property><value>24-Approach-Slow</value></relation>
+                        <relation><property>25</property><value>25-Advance-Approach-Slow</value></relation>
+                        <relation><property>26</property><value>26-Approach-Medium</value></relation>
+                        <relation><property>27</property><value>27-Advance-Approach-Medium</value></relation>
+                        <relation><property>28</property><value>28-Approach-Limited</value></relation>
+                        <relation><property>29</property><value>29-Advance-Approach-Limited</value></relation>
+                        <relation><property>30</property><value>30-Clear</value></relation>
+                        <relation><property>31</property><value>31-Cab-Speed</value></relation>
+                        <relation><property>32</property><value>32-Dark</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Track Speed</name>
+                    <description>What the mast allows on approach: sent to the track circuit at the Link Address.</description>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>Stop</value></relation>
+                        <relation><property>1</property><value>Restricting/Tumble Down</value></relation>
+                        <relation><property>2</property><value>Slow</value></relation>
+                        <relation><property>3</property><value>Medium</value></relation>
+                        <relation><property>4</property><value>Limited</value></relation>
+                        <relation><property>5</property><value>Approach</value></relation>
+                        <relation><property>6</property><value>Approach-Medium</value></relation>
+                        <relation><property>7</property><value>Clear/Proceed</value></relation>
+                    </map>
+                </int>
+                <eventid>
+                    <name>Set Aspect</name>
+                    <description>(C) Shows this rule. The rule shown before is cleared.</description>
+                </eventid>
+                <eventid>
+                    <name>Aspect is Set</name>
+                    <description>(P) Sent when the mast starts to show this rule.</description>
+                </eventid>
+                <eventid>
+                    <name>Aspect Cleared</name>
+                    <description>(P) Sent when the mast stops showing this rule.</description>
+                </eventid>
+                <group replication="3">
+                    <name>Appearance</name>
+                    <repname>Lamp</repname>
+                    <int size="1">
+                        <name>Lamp Phase (A-B) - Flash Rate</name>
+                        <description>A and B flash in turn. Slow is 30 flashes a minute, Medium 60, Fast 120.</description>
+                        <default>0</default>
+                        <map>
+                            <relation><property>0</property><value>Not Used</value></relation>
+                            <relation><property>1</property><value>A-Slow</value></relation>
+                            <relation><property>2</property><value>A-Medium</value></relation>
+                            <relation><property>3</property><value>A-Fast</value></relation>
+                            <relation><property>4</property><value>Steady</value></relation>
+                            <relation><property>5</property><value>B-Slow</value></relation>
+                            <relation><property>6</property><value>B-Medium</value></relation>
+                            <relation><property>7</property><value>B-Fast</value></relation>
+                        </map>
+                    </int>
+                    <int size="1">
+                        <name>Effect</name>
+                        <description>Transition down and H2 Red Flash: when the mast comes to this rule from one that did not use the lamp, the lamp lights alone first, for 0.5 s or 0.25 s. Strobe: a short flash where the lamp would come on.</description>
+                        <default>0</default>
+                        <map>
+                            <relation><property>0</property><value>Not Used</value></relation>
+                            <relation><property>1</property><value>Transition down</value></relation>
+                            <relation><property>2</property><value>H2 Red Flash</value></relation>
+                            <relation><property>3</property><value>Strobe</value></relation>
+                        </map>
+                    </int>
+                </group>
+            </group>
+        </group>
+    </segment>
+    <segment origin="27392" space="253">
+        <name>Individual Lamp Control</name>
+        <description>Lamps turned on and off by events of their own, one pixel output each: for lamps that no mast uses, such as a marker lamp or a dwarf's spare.</description>
+        <group replication="32">
+            <name>Lamp Heads</name>
+            <repname>Head</repname>
+            <int size="1">
+                <name>Position</name>
+                <description>The pixel on its line's string, 1-64. 0: not shown.</description>
+                <min>0</min>
+                <max>64</max>
+                <default>0</default>
+            </int>
+            <int size="1">
+                <name>Line</name>
+                <description>The line whose pixel string the pixel is on.</description>
+                <min>1</min>
+                <max>16</max>
+                <default>1</default>
+            </int>
+            <group replication="3">
+                <name>Appearance</name>
+                <repname>Lamp</repname>
+                <string size="16">
+                    <name>Lamp Description</name>
+                </string>
+                <eventid>
+                    <name>Lamp On</name>
+                    <description>(C) Turns the lamp on.</description>
+                </eventid>
+                <eventid>
+                    <name>Lamp Off</name>
+                    <description>(C) Turns the lamp off.</description>
+                </eventid>
+                <int size="1">
+                    <name>Lamp Fade</name>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>None</value></relation>
+                        <relation><property>1</property><value>Incandescent</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Lamp Assignment</name>
+                    <description>Individual Control: the events above work the lamp, and it lights over a signal head's lamp on the same pixel output.</description>
+                    <default>0</default>
+                    <map>
+                        <relation><property>0</property><value>In Use by Signal Head</value></relation>
+                        <relation><property>1</property><value>Individual Control</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Lamp Phase (A-B) - Flash Rate</name>
+                    <description>How the lamp lights while it is on.</description>
+                    <default>4</default>
+                    <map>
+                        <relation><property>0</property><value>Not used</value></relation>
+                        <relation><property>1</property><value>A-Slow</value></relation>
+                        <relation><property>2</property><value>A-Medium</value></relation>
+                        <relation><property>3</property><value>A-Fast</value></relation>
+                        <relation><property>4</property><value>Steady</value></relation>
+                        <relation><property>5</property><value>B-Slow</value></relation>
+                        <relation><property>6</property><value>B-Medium</value></relation>
+                        <relation><property>7</property><value>B-Fast</value></relation>
+                    </map>
+                </int>
+                <int size="1">
+                    <name>Lamp Intensity (0-255)</name>
+                    <min>0</min>
+                    <max>255</max>
+                    <default>128</default>
+                </int>
+            </group>
+        </group>
+    </segment>
+    <segment origin="1048576" space="253">
+        <name>Live Status</name>
+        <description>What the logic is doing now. Read it again to see changes.</description>
+        <group>
+            <name>Engine</name>
+            <hints>
+                <readOnly/>
+            </hints>
+            <int size="1">
+                <name>State</name>
+                <map>
+                    <relation><property>0</property><value>Starting</value></relation>
+                    <relation><property>1</property><value>Asking the layout</value></relation>
+                    <relation><property>2</property><value>Running</value></relation>
+                    <relation><property>3</property><value>Stopped: the settings can't be used</value></relation>
+                </map>
+            </int>
+            <int size="1">
+                <name>Conditionals in use</name>
+            </int>
+            <int size="2">
+                <name>Events consumed</name>
+            </int>
+            <int size="2">
+                <name>Events produced</name>
+            </int>
+            <int size="2">
+                <name>Events that did not fit</name>
+                <description>The node can list 255 of each kind for the other nodes. One that does not fit still works, unless a gateway filters it out.</description>
+            </int>
+            <int size="2">
+                <name>Events lost</name>
+                <description>Too many came at once.</description>
+            </int>
+            <int size="1">
+                <name>Stopped by the chain limit</name>
+                <description>The last conditional that caused a loop, 0 for none.</description>
+            </int>
+            <int size="1">
+                <name>Paused by the rate limit</name>
+                <description>The last conditional that sent more than 50 times in a second, 0 for none.</description>
+            </int>
+            <int size="1">
+                <name>Fast clock hour</name>
+                <description>255: not known.</description>
+            </int>
+            <int size="1">
+                <name>Fast clock minute</name>
+            </int>
+            <int size="1">
+                <name>Failed state saves</name>
+            </int>
+            <int size="1">
+                <name>Settings chip size in KB</name>
+            </int>
+            <eventid>
+                <name>Last event handled</name>
+            </eventid>
+        </group>
+        <group replication="16">
+            <name>Lines</name>
+            <repname></repname>
+            <hints>
+                <readOnly/>
+            </hints>
+            <int size="1">
+                <name>State</name>
+                <map>
+                    <relation><property>0</property><value>Off</value></relation>
+                    <relation><property>1</property><value>On</value></relation>
+                    <relation><property>2</property><value>Not used</value></relation>
+                    <relation><property>3</property><value>Pixel string</value></relation>
+                    <relation><property>4</property><value>Pixel string, not driven: four already are</value></relation>
+                </map>
+            </int>
+        </group>
+        <group replication="8">
+            <name>Clock Times</name>
+            <repname>Time </repname>
+            <hints>
+                <readOnly/>
+            </hints>
+            <int size="1">
+                <name>State</name>
+                <map>
+                    <relation><property>0</property><value>Off</value></relation>
+                    <relation><property>1</property><value>On</value></relation>
+                    <relation><property>2</property><value>Not known, or not used</value></relation>
+                </map>
+            </int>
+        </group>
+        <group>
+            <name>Signals</name>
+            <hints>
+                <readOnly/>
+            </hints>
+            <int size="1">
+                <name>Masts in use</name>
+            </int>
+            <int size="1">
+                <name>Lamps under individual control</name>
+            </int>
+            <int size="1">
+                <name>Pixel strings driven</name>
+            </int>
+            <int size="2">
+                <name>Signal events lost</name>
+                <description>Too many waited to be sent, or the masts set each other in a loop.</description>
+            </int>
+            <int size="1">
+                <name>Stopped by the chain limit</name>
+                <description>The last mast (its Enabled head) whose events were not sent because masts were setting each other in a loop, 0 for none.</description>
+            </int>
+        </group>
+        <group replication="64" offset="10">
+            <name>Conditionals</name>
+            <repname></repname>
+            <hints>
+                <readOnly/>
+            </hints>
+            <int size="1">
+                <name>Variable 1</name>
+                <map>
+                    <relation><property>0</property><value>False</value></relation>
+                    <relation><property>1</property><value>True</value></relation>
+                    <relation><property>2</property><value>Unknown</value></relation>
+                </map>
+            </int>
+            <int size="1">
+                <name>Variable 2</name>
+                <map>
+                    <relation><property>0</property><value>False</value></relation>
+                    <relation><property>1</property><value>True</value></relation>
+                    <relation><property>2</property><value>Unknown</value></relation>
+                </map>
+            </int>
+            <int size="1">
+                <name>Value</name>
+                <map>
+                    <relation><property>0</property><value>False</value></relation>
+                    <relation><property>1</property><value>True</value></relation>
+                    <relation><property>2</property><value>Unknown</value></relation>
+                </map>
+            </int>
+            <int size="1">
+                <name>Outcome that stands</name>
+                <map>
+                    <relation><property>0</property><value>False</value></relation>
+                    <relation><property>1</property><value>True</value></relation>
+                    <relation><property>2</property><value>None</value></relation>
+                </map>
+            </int>
+            <int size="4">
+                <name>Delay left, in milliseconds</name>
+            </int>
+        </group>
+        <group replication="32">
+            <name>Signal Heads</name>
+            <repname>Head</repname>
+            <hints>
+                <readOnly/>
+            </hints>
+            <int size="1">
+                <name>Rule shown</name>
+                <description>For a linked head, its mast's rule.</description>
+                <map>
+                    <relation><property>0</property><value>None</value></relation>
+                    <relation><property>1</property><value>Rule 1</value></relation>
+                    <relation><property>2</property><value>Rule 2</value></relation>
+                    <relation><property>3</property><value>Rule 3</value></relation>
+                    <relation><property>4</property><value>Rule 4</value></relation>
+                    <relation><property>5</property><value>Rule 5</value></relation>
+                    <relation><property>6</property><value>Rule 6</value></relation>
+                    <relation><property>7</property><value>Rule 7</value></relation>
+                    <relation><property>8</property><value>Rule 8</value></relation>
+                    <relation><property>9</property><value>Rule 9</value></relation>
+                    <relation><property>10</property><value>Rule 10</value></relation>
+                    <relation><property>11</property><value>Rule 11</value></relation>
+                    <relation><property>12</property><value>Rule 12</value></relation>
+                    <relation><property>13</property><value>Rule 13</value></relation>
+                    <relation><property>14</property><value>Rule 14</value></relation>
+                    <relation><property>15</property><value>Rule 15</value></relation>
+                    <relation><property>16</property><value>Rule 16</value></relation>
+                </map>
+            </int>
+        </group>
+        <group replication="32">
+            <name>Lamp Heads</name>
+            <repname>Head</repname>
+            <hints>
+                <readOnly/>
+            </hints>
+            <int size="1">
+                <name>Lamp 1</name>
+                <map>
+                    <relation><property>0</property><value>Off</value></relation>
+                    <relation><property>1</property><value>On</value></relation>
+                    <relation><property>2</property><value>Not under individual control</value></relation>
+                </map>
+            </int>
+            <int size="1">
+                <name>Lamp 2</name>
+                <map>
+                    <relation><property>0</property><value>Off</value></relation>
+                    <relation><property>1</property><value>On</value></relation>
+                    <relation><property>2</property><value>Not under individual control</value></relation>
+                </map>
+            </int>
+            <int size="1">
+                <name>Lamp 3</name>
+                <map>
+                    <relation><property>0</property><value>Off</value></relation>
+                    <relation><property>1</property><value>On</value></relation>
+                    <relation><property>2</property><value>Not under individual control</value></relation>
+                </map>
+            </int>
+        </group>
+    </segment>
+</cdi>
