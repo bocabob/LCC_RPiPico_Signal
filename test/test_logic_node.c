@@ -1180,6 +1180,48 @@ static void testSignalStartup(void)
     checkNumber("and the first is not", pinFunction[0], LOGIC_LINE_UNUSED);
 }
 
+static uint64_t eventOf(const uint8_t *bytes)
+{
+    uint64_t event = 0;
+    for (int i = 0; i < 8; i++) event = event << 8 | bytes[i];
+    return event;
+}
+
+/* As a 32H with 29 masts of four rules: 6 events more than the produced list holds. */
+static void testSignalList(void)
+{
+    newTest("A mast's track speed is listed before its other events");
+    for (int h = 0; h < 29; h++) {
+        setHead(h, SIGNAL_ENABLED, 1, h + 1);
+        for (int r = 0; r < 4; r++) {
+            settings.signal.head[h].rule[r].name = (uint8_t)(r + 1);
+            settings.signal.head[h].rule[r].speed = (uint8_t)(r * 2);
+        }
+    }
+    boot();
+    checkNumber("produced", node.produced.count, LOGIC_NODE_EVENTS);
+    checkNumber("six did not fit", statusNumber(6, 2), 6);
+    int speeds = 0, isSet = 0, cleared = 0;
+    for (int h = 0; h < 29; h++) {
+        speeds += node.linkAt[h] < LOGIC_NODE_EVENTS;
+        for (int r = 0; r < 4; r++) {
+            isSet += node.ruleAt[h][r][1] < LOGIC_NODE_EVENTS;
+            cleared += node.ruleAt[h][r][2] < LOGIC_NODE_EVENTS;
+        }
+    }
+    checkNumber("every mast's speed", speeds, 29);
+    checkNumber("every Aspect is Set", isSet, 116);
+    checkNumber("Aspect Cleared but the last six", cleared, 110);
+    checkNumber("mast 28's second", node.ruleAt[27][1][2] < LOGIC_NODE_EVENTS, 1);
+    checkNumber("not its third", node.ruleAt[27][2][2] < LOGIC_NODE_EVENTS, 0);
+
+    const uint64_t link = eventOf(settings.signal.head[28].link);
+    LogicNode_event(&node, eventOf(settings.signal.head[28].rule[3].setAspect));
+    wait(now + 100);
+    checkNumber("the last mast's speed sent now", node.produced.event[node.linkAt[28]] == link + 6, 1);
+    checkNumber("is Valid", node.produced.state[node.linkAt[28]], LOGIC_TRUE);
+}
+
 int main(void)
 {
     testDefaults();
@@ -1197,6 +1239,7 @@ int main(void)
     testSignalMast();
     testSignalLamps();
     testSignalStartup();
+    testSignalList();
 
     printNumber((unsigned long)checks);
     print(" checks, ");

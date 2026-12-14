@@ -392,26 +392,30 @@ static void listProduced(LogicNode *node)
         node->lineAt[i][0] = listEvent(node, &node->produced, line->offEvent);
         node->lineAt[i][1] = listEvent(node, &node->produced, line->onEvent);
     }
-    for (uint8_t m = 0; m < SIGNAL_HEADS; m++) {
-        const SignalHead *head = &node->signal.head[m];
-        for (uint8_t r = 0; r < SIGNAL_RULES; r++) {
-            const bool used = head->mast == m && head->rule[r].name != 0;
-            node->ruleAt[m][r][1] = used ? listEvent(node, &node->produced, head->rule[r].aspectSet) : NOT_LISTED;
-            node->ruleAt[m][r][2] = used ? listEvent(node, &node->produced, head->rule[r].aspectCleared) : NOT_LISTED;
-        }
-    }
+    /* Signal: the masts' track speeds first, as other nodes' track circuits ask for them at startup,
+       then every Aspect is Set, then every Aspect Cleared: what doesn't fit is an Aspect Cleared
+       (signal_node_spec.md 6). */
     for (uint8_t m = 0; m < SIGNAL_HEADS; m++) {
         const SignalHead *head = &node->signal.head[m];
         node->linkAt[m] = NOT_LISTED;
         if (head->mast != m || head->link == 0) continue;
         if (head->link % 8 == 0) {
-            /* The range answers Unknown; this one place is the speed sent now, Valid (signal_node_spec.md 6). */
+            /* The range answers Unknown; this one place is the speed sent now, Valid. */
             const uint8_t r = head->current;
             node->linkAt[m] = listEvent(node, &node->produced, head->link + (r == SIGNAL_NO_RULE ? 0 : head->rule[r].speed));
         } else {
             for (int speed = 0; speed < 8; speed++) listEvent(node, &node->produced, head->link + speed);
         }
     }
+    for (int kind = 1; kind <= 2; kind++)
+        for (uint8_t m = 0; m < SIGNAL_HEADS; m++) {
+            const SignalHead *head = &node->signal.head[m];
+            for (uint8_t r = 0; r < SIGNAL_RULES; r++) {
+                const bool used = head->mast == m && head->rule[r].name != 0;
+                const uint64_t event = kind == 1 ? head->rule[r].aspectSet : head->rule[r].aspectCleared;
+                node->ruleAt[m][r][kind] = used ? listEvent(node, &node->produced, event) : NOT_LISTED;
+            }
+        }
     markNew(node, &node->produced);
 }
 

@@ -891,7 +891,7 @@ static void testSignal(void)
     writeSignal();
     command(UPDATE_COMPLETE, false);
     wait(200);
-    check("announced", "+STOP +CLR *STOP_IS *STOP_CL *CLR_IS *CLR_CL *TC");
+    check("announced", "+STOP +CLR *TC *STOP_IS *CLR_IS *STOP_CL *CLR_CL");
     checkNumber("line 1 drives pixels", stringPin[0], IO1_PIN1);
     report("CLR", "CLR_IS TC+7");
     checkNumber("green", stringBytes[0][0], 128);
@@ -905,7 +905,7 @@ static void testSignal(void)
 
     frameToNode(0x19970000, NULL, 0);
     wait(200);
-    check("Identify Events", "*[TC+7] *STOP_IS! *STOP_CL- *CLR_IS- *CLR_CL! *TC! +STOP! +CLR-");
+    check("Identify Events", "*[TC+7] *TC! *STOP_IS! *CLR_IS- *STOP_CL- *CLR_CL! +STOP! +CLR-");
     eventToNode(0x914, "TC");
     eventToNode(0x914, "TC+3");
     eventToNode(0x8F4, "CLR");
@@ -920,7 +920,7 @@ static void testSignal(void)
     wait(5000);
     powerCut();
     wait(1000);
-    check("after a power cut", "INIT *[TC+7] *STOP_IS! *STOP_CL- *CLR_IS- *CLR_CL! *TC! +STOP! +CLR- ?STOP ?CLR");
+    check("after a power cut", "INIT *[TC+7] *TC! *STOP_IS! *CLR_IS- *STOP_CL- *CLR_CL! +STOP! +CLR- ?STOP ?CLR");
     memset(stringBytes[0], 0, sizeof stringBytes[0]);
     wait(5000);
     check("nobody answers", "");

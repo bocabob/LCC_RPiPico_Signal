@@ -1,6 +1,6 @@
 # Signal node specification
 
-**Version 0.1, 2026-12-14.** Phase L4 of [`logic_node_spec.md`](../LCC_RPiPico_Common/logic_node_spec.md):
+**Version 0.2, 2026-12-14.** Phase L4 of [`logic_node_spec.md`](../LCC_RPiPico_Common/logic_node_spec.md):
 "Masts on NeoPixel strings, as a Signal LCC-32H drives them, so its masts can move here too."
 
 The Signal node is the Logic node with signal masts added. Everything in `logic_node_spec.md` holds here
@@ -168,7 +168,9 @@ mast sends what 3.2 says. After startup, answers are ignored, as for variables.
 **Lists.** The Logic node's events come first in the lists, then the masts', then the lamps'; what does not fit in
 255 is counted as "not listed" and still works (`logic_node_spec.md` 9).
 - Consumed: each used rule's Set Aspect; each individual lamp's Lamp On and Lamp Off.
-- Produced: each used rule's Aspect is Set and Aspect Cleared; each mast's track speeds.
+- Produced: each mast's track speeds, then each used rule's Aspect is Set, then each used rule's Aspect
+  Cleared. Track circuits on other nodes ask for the speeds at startup, and Aspect Cleared is the event other
+  nodes use least, so an Aspect Cleared is what doesn't fit first.
 
 **States** that other nodes get when they ask:
 
@@ -294,9 +296,12 @@ here. The 32H's driver boards (WS2811) need Function 5, RGB order.
 | Producer ranges | 34 (`USER_DEFINED_PRODUCER_RANGE_COUNT`) |
 | Events listed | 255 of each kind, shared with the Logic node's (`logic_node_spec.md` 9) |
 
-A layout's 29-mast 32H with four rules a mast produces 232 Aspect is Set and Aspect Cleared events: with
-conditionals too, some will not be listed. They still work; only the answers to Identify and the questions at
-startup miss them. The status page counts them.
+A 32H with 29 masts of four rules produces 232 Aspect is Set and Aspect Cleared events and 29 track speeds,
+261 in all, even with no conditionals here: its last six Aspect Cleared are not listed (6). They are still sent;
+only the answers to Identify miss them. The status page counts them. Masts with more rules, or conditionals on
+the same node, leave out more Aspect Cleared, then Aspect is Set; the track speeds are listed first. To keep a
+layout's 32H masts listed whole, give them a Signal node of their own each and put the conditionals on another
+node.
 
 ## 11. Tests
 
@@ -325,7 +330,8 @@ Bench tests with real strings are phase L4's next step.
 11. Frames every 10 ms, sent on change and every second (3.4).
 12. Lamp On wins over Lamp Off when they are the same event; lamp heads default to Steady (3.5).
 13. Restored masts and lamps send nothing; answers at startup set them (6).
-14. The states given to other nodes, and the track speed's range with the current speed listed Valid (6).
+14. The states given to other nodes, the track speed's range with the current speed listed Valid, and the
+    produced list's order: speeds, Aspect is Set, Aspect Cleared (6).
 15. The layout of 7.1 and 7.2, the default events of 7.3, the status of 7.4, the records of 8.
 16. Lamp Description of 16 characters (7.2).
 

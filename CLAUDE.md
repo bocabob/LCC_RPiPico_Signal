@@ -71,7 +71,8 @@ signals are plain C without Arduino or LCC includes, so that they run in PC test
   `on_pc_event_report`, which sees every event.
 - **A node never gets its own events back** from the library; the engine returns them itself.
 - **At most 255 events of each kind:** the library's list counter is 8 bits (§9). The masts' events come after
-  the Logic node's, so a big 32H fills the produced list: what doesn't fit still works.
+  the Logic node's: track speeds, then Aspect is Set, then Aspect Cleared, so what doesn't fit is an Aspect
+  Cleared. A 32H of 29 masts of four rules is 6 over on its own. What doesn't fit still works.
 - **`_publish` clears the producer ranges too** and registers the clock's two again, then one per mast whose Link
   Address is a multiple of eight (`LogicNode_mastRange()`). The speed sent now is a list entry of its own, patched
   in `updateSignalStates()`.
