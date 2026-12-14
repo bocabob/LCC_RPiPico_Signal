@@ -3,11 +3,13 @@ Tests of tools/gather_conditionals.py, on small backups written here in the form
 """
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'tools'))
+TOOLS = os.path.join(HERE, '..', 'tools')
+sys.path.insert(0, TOOLS)
 import gather_conditionals as g     # noqa: E402
 
 checks = failures = 0
@@ -468,6 +470,46 @@ def test_masts_of():
         check('--masts-of takes only 32Hs', stopped is not None and stopped.endswith('--masts-of takes backups of Signal LCC-32H nodes'), True)
 
 
+def test_blank_unused():
+    with tempfile.TemporaryDirectory() as folder:
+        def at(n):
+            return event(SIGNAL, 0x1000 + n)
+        # North head 1, rules 1-3: Set Aspect at 0, 3, 6; Aspect is Set at 1, 4, 7; Aspect Cleared at 2, 5, 8.
+        # Head 2's Set Aspect is head 1 rule 3's Aspect is Set.
+        north = backup(folder, '32h', SIGNAL, 'North 32H',
+                       {1: {'Function': 2, 'Logic Operation': 7, 'Variable #1.set true': at(5),
+                            'Action(0).Condition': 1, 'Action(0).Action Event': at(0)}},
+                       heads={1: dict(rules((1, 22, 30), (0, 5, 7)), **{'Signal Processing': 1, 'Signal Description': 'N1'}),
+                              2: dict(rules((1,), (0,)), **{'Signal Processing': 1, 'Rule(0).Set Aspect': at(7)})})
+        tower = backup(folder, 'tower', TOWER, 'Island Turnouts',
+                       {1: {'Function': 3, 'Logic Operation': 7, 'Variable #1.set true': at(2)}})
+        out = os.path.join(folder, 'out')
+        shutil.rmtree(out, ignore_errors=True)
+        g.gather([tower], out, masts_of=[north], blank=['cleared'])
+        restore = read(os.path.join(out, 'signal_node_restore.txt'))
+        cleared = [restore[H % 0 + f'Rule({r}).Aspect Cleared'] for r in range(4)] + [restore[H % 1 + 'Rule(0).Aspect Cleared']]
+        check('--blank-unused cleared: what nothing uses', cleared, [at(2), at(5), g.BLANK, at(11), g.BLANK])
+        check('Aspect is Set kept', restore[H % 0 + 'Rule(0).Aspect is Set'], at(1))
+        text = report_text(folder)
+        check('the report says how many', 'Left blank, as nothing else uses them, so that the node neither sends nor lists '
+              'them: 2 Aspect Cleared events.' in text, True)
+        check('another node uses it', f'- Head 1 here (N1), rule 1: its Aspect Cleared {at(2)} is kept, as Island Turnouts: '
+              'Conditionals.Logic(0).Variable #1.set true uses it.' in text, True)
+        check('a conditional here uses it', f'- Head 1 here (N1), rule 2: its Aspect Cleared {at(5)} is kept, as conditional 1 '
+              'here uses it.' in text, True)
+        g.gather([tower], out, masts_of=[north], blank=['cleared', 'set'])
+        restore = read(os.path.join(out, 'signal_node_restore.txt'))
+        check('--blank-unused cleared set', [restore[H % 0 + f'Rule({r}).Aspect is Set'] for r in range(3)]
+              + [restore[H % 1 + 'Rule(0).Aspect is Set']], [g.BLANK, g.BLANK, at(7), g.BLANK])
+        text = report_text(folder)
+        check('both counted', 'them: 3 Aspect is Set and 2 Aspect Cleared events.' in text, True)
+        check('a mast here acts on it', f'- Head 1 here (N1), rule 3: its Aspect is Set {at(7)} is kept, as head 2 here, '
+              'rule 1 uses it.' in text, True)
+        result = subprocess.run([sys.executable, os.path.join(TOOLS, 'gather_conditionals.py'), tower,
+                                 '--blank-unused', 'cleared', '-o', out], capture_output=True, text=True)
+        check('--blank-unused needs masts', (result.returncode, '--blank-unused needs --masts' in result.stderr), (2, True))
+
+
 def test_names():
     """The names JMRI gives settings, on a CDI with every case."""
     with tempfile.TemporaryDirectory() as folder:
@@ -489,6 +531,7 @@ def main():
     test_masts()
     test_mast_limits()
     test_masts_of()
+    test_blank_unused()
     test_names()
     print(f'{checks} checks, {failures} failed.')
     return int(failures != 0)

@@ -305,6 +305,9 @@ in the backups. The other groups stay where they are, unblocked, and the report 
 - The 32H's block file sets the moved heads Disabled and the moved lamps In Use by Signal Head.
 - The report counts the events the node will list from the file's settings, in the firmware's order (6), and names
   those past 255.
+- `--blank-unused cleared`, `set` or both leaves blank the masts' Aspect Cleared or Aspect is Set events that no
+  setting in the backups uses, nor a conditional, mast or lamp here; the node neither sends nor lists a blank event.
+  Those used are kept, with a note.
 
 A 32H's heads are each one three-output driver board in one chain; Position is the board's place in the chain, as
 here. The 32H's driver boards (WS2811) need Function 5, RGB order.
@@ -340,7 +343,7 @@ node.
   the answers to Identify Events and Identify Producer (with the track speed's range), the console and a power cut.
 - `test/test_gather_conditionals.py`: the converter's `--masts`, `--masts-only` and `--masts-of` on small 32H
   backups: heads and lamp heads carried and packed, lines, block files, notes, event lists and checks, when they
-  don't fit, and which groups `--masts-of` takes and leaves.
+  don't fit, which groups `--masts-of` takes and leaves, and which events `--blank-unused` leaves blank.
 
 Bench tests with real strings are phase L4's next step.
 

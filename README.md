@@ -214,6 +214,10 @@ carries them with `--masts-of`, `--masts` or `--masts-only`, and checks them on 
 - `report.md` counts the events the node will list, of 255 of each kind, and names those that don't fit. It lists
   the Set Aspect events that no node in the backups sends, and the masts whose track speeds no node watches.
 - The 32H's block file also sets its moved heads Disabled, so that the 32H and this node don't both drive them.
+- `--blank-unused cleared` leaves blank the masts' Aspect Cleared events that nothing in the backups or on this
+  node uses, so that the node neither sends nor lists them; `--blank-unused set` does the same for Aspect is Set,
+  and `--blank-unused cleared set` both. Those that something uses are kept, and the report names them. Something
+  not in the backups, such as a JMRI Logix, may still want them: blank only events you know are unused.
 
 **One Signal node for each 32H, with the conditionals that set its masts.** Give every node's backup, and name
 the 32H with `--masts-of`:
@@ -225,7 +229,8 @@ lamps. A group that also sets another 32H's masts, or none of these, stays where
 report lists them under **Conditionals left out**. Run it once for each 32H, each into a folder of its own, and
 restore each folder's files: `signal_node_restore.txt` onto that 32H's Signal node, and the block files onto the
 old nodes. On one layout, a 32H of 29 masts took 87 conditionals and 28 track circuits from four nodes, which needs a 64 KB
-chip, and one of 13 masts took 33 and 11, which fit a 32 KB one.
+chip, and one of 13 masts took 33 and 11, which fit a 32 KB one. The first node produces 376 events, 121 more than it
+can list; with `--blank-unused cleared` it produces 260.
 
 **One Signal node for each 32H, and the conditionals on another node.** This keeps each 32H's events in one node's
 lists. Make the conditionals' node as in the next section, from every node's backups. Then for each 32H:

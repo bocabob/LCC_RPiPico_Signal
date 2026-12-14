@@ -3,7 +3,7 @@ gather_conditionals.py -- gathers the conditionals of RR-CirKits nodes into one 
 with --masts, the masts of Signal LCC-32H nodes too.
 
     py -3 tools/gather_conditionals.py BACKUP... [--also BACKUP...] [--chip 64] [--masts | --masts-only | --masts-of 32H...]
-                                       [-o FOLDER]
+                                       [--blank-unused cleared|set ...] [-o FOLDER]
 
 Each BACKUP is a file saved with "Backup..." in a node's configuration window in JMRI. The nodes it converts:
 
@@ -42,6 +42,10 @@ those 32Hs only the groups that set them: a group is taken whole when one of its
 or Lamp Off event of the masts and lamps that move, and none sends one of another 32H's in the backups. The other
 groups stay where they are, unblocked, and the report lists them with the reason. So each 32H's masts can go to a
 Signal node of their own with the conditionals that set them, from one command each.
+
+Signal: --blank-unused cleared leaves blank the moved masts' Aspect Cleared events that no other setting uses, in
+these backups or here, so that the node neither sends nor lists them; set does the same for Aspect is Set. The
+others are kept, and the report says which.
 
 The settings' names in the restore file are made from CDI.xml the way JMRI makes them. That was checked against
 JMRI backups of three other nodes of this family, whose CDI.xml files were at hand.
@@ -245,6 +249,7 @@ class Gathering:
         self.pick = None            # Signal, --masts-of: the moved masts' and lamps' events, which choose the groups
         self.elsewhere = {}         # Signal, --masts-of: the other 32Hs' such events -> the 32H's name
         self.left_out = []          # Signal, --masts-of: (backup, its numbers from 1, description, why)
+        self.blanked = {}           # Signal, --blank-unused: the kind -> how many were left blank
 
     def circuit_for(self, backup, number, prefix, describe):
         link = backup.event(prefix % (number - 1) + 'Link Address')
@@ -527,6 +532,45 @@ class Gathering:
             raise Stop(f'not in {self.target.cdi}: ' + ', '.join(sorted(unknown)))
         return [f'{name}={values[name]}' for name in self.target.names if name in values]
 
+    def elsewhere_used(self, backups):
+        """Every event ID in the backups outside what moves here, with where it appears (where_used())."""
+        skip = {(b, f'Conditionals.Logic({n - 1})') for b, moved in self.moved.items() for n in moved}
+        moving = [(b, HEAD % h) for b, h, _ in self.heads] + [(b, LAMP_HEAD % n) for b, n, _ in self.lamp_heads]
+        return where_used(backups, skip, moving)
+
+    def blank_unused(self, backups, kinds):
+        """Signal, --blank-unused: leaves blank the moved masts' events of these kinds ('Aspect is Set', 'Aspect
+        Cleared') that no other setting uses: none in the backups, and here no conditional watches them and no mast
+        or lamp acts on them. The others are kept, with a note."""
+        found = self.elsewhere_used(backups)
+        here = {}
+        for i, (_, _, c) in enumerate(self.conditionals):
+            for which in (1, 2):
+                if c[f'Variable {which}.Source'] == 0:
+                    for e in ('true', 'false'):
+                        here.setdefault(c[f'Variable {which}.Event to set {e}'], f'conditional {i + 1} here')
+        for t, h in self.mast_heads():
+            for r in range(RULES):
+                if h[f'Rule({r}).Rule Name']:
+                    here.setdefault(h[f'Rule({r}).Set Aspect'], f'head {t + 1} here, rule {r + 1}')
+        for t, i, lamp in self.individual_lamps():
+            for e in ('Off', 'On'):
+                here.setdefault(lamp[f'Appearance({i}).Lamp {e}'], f'lamp head {t + 1} here, lamp {i + 1}')
+        for kind in kinds:
+            self.blanked[kind] = 0
+            for t, h in self.mast_heads():
+                for r in range(RULES):
+                    event = h[f'Rule({r}).{kind}']
+                    if not h[f'Rule({r}).Rule Name'] or event == BLANK:
+                        continue
+                    users = found.get(event, [])[:1] or ([here[event]] if event in here else [])
+                    if users:
+                        self.notes.append(f'Head {t + 1} here ({h["Signal Description"]}), rule {r + 1}: its {kind} '
+                                          f'{event} is kept, as {users[0]} uses it.')
+                    else:
+                        h[f'Rule({r}).{kind}'] = BLANK
+                        self.blanked[kind] += 1
+
     def block_lines(self, backup):
         """What a moved node gets to block what moved: its conditionals, and its masts and individual lamps."""
         out = [f'Conditionals.Logic({n - 1}).Function=0' for n in self.moved.get(backup, [])]
@@ -648,15 +692,16 @@ def report(gathering, backups, skipped, problems):
     out += ['## Event lists', '',
             f'The node lists {min(len(consumed), LISTED)} consumed and {min(len(produced), LISTED)} produced events from '
             f'these settings, of {LISTED} each. The lines that this file doesn\'t set are taken to be unused.', '']
+    if gathering.blanked:
+        out += ['Left blank, as nothing else uses them, so that the node neither sends nor lists them: '
+                + ' and '.join(f'{n} {kind}' for kind, n in gathering.blanked.items()) + ' events.', '']
     for kind, events in (('consumed', consumed), ('produced', produced)):
         if len(events) > LISTED:
             out += [f'{len(events) - LISTED} {kind} events don\'t fit, and aren\'t listed. They still work, but the '
                     'node doesn\'t announce them, and doesn\'t answer when another node asks about them:', '']
             out += [f'- {event}, {what}' for event, what in events[LISTED:]] + ['']
 
-    skip = {(b, f'Conditionals.Logic({n - 1})') for b, moved in gathering.moved.items() for n in moved}
-    moving = [(b, HEAD % h) for b, h, _ in gathering.heads] + [(b, LAMP_HEAD % n) for b, n, _ in gathering.lamp_heads]
-    found = where_used(backups, skip, moving)
+    found = gathering.elsewhere_used(backups)
     sent, watched = {}, {}
     def by(numbers):
         return ', '.join(f'conditional {i} here ({gathering.conditionals[i - 1][0].name} {gathering.conditionals[i - 1][1]})'
@@ -703,10 +748,11 @@ def report(gathering, backups, skipped, problems):
     return '\n'.join(out).rstrip('\n') + '\n'
 
 
-def gather(paths, folder, chip=32, also=(), masts='', masts_of=()):
+def gather(paths, folder, chip=32, also=(), masts='', masts_of=(), blank=()):
     """Returns (the files written, warnings to show), or raises Stop. chip: the node's, in KB. also: backups only
     read, for the report. masts (Signal): '' for the conditionals, 'with' for the 32Hs' masts too, 'only' for only
-    the masts. masts_of (Signal): 32H backups whose masts move, with only the conditionals that set them."""
+    the masts. masts_of (Signal): 32H backups whose masts move, with only the conditionals that set them. blank
+    (Signal): 'cleared' and 'set', for the masts' Aspect Cleared and Aspect is Set events to leave blank when unused."""
     target = Target(chip)
     mast_files = list(dict.fromkeys(os.path.abspath(p) for p in masts_of))
     chosen = list(dict.fromkeys([os.path.abspath(p) for p in paths] + mast_files))
@@ -765,6 +811,9 @@ def gather(paths, folder, chip=32, also=(), masts='', masts_of=()):
                             else 'none of its conditionals set these masts'
                             if gathering.pick is not None and any(b is backup for b, _, _, _ in gathering.left_out)
                             else 'all its conditionals are blocked' + (', and it has no masts' if with_masts else '')))
+    if blank:
+        gathering.blank_unused(backups + others, [kind for word, kind in (('set', 'Aspect is Set'),
+                                                                          ('cleared', 'Aspect Cleared')) if word in blank])
     problems = gathering.check()
     os.makedirs(folder, exist_ok=True)
     written = []
@@ -803,12 +852,17 @@ def main():
                        help='move only the masts and individual lamps, and leave the conditionals as they are')
     which.add_argument('--masts-of', nargs='+', default=[], metavar='32H',
                        help='move the masts of these Signal LCC-32H backups, and only the conditional groups that set them')
+    parser.add_argument('--blank-unused', nargs='+', default=[], choices=['cleared', 'set'], metavar='cleared|set',
+                        help='leave blank the moved masts\' Aspect Cleared (cleared) or Aspect is Set (set) events that '
+                        'nothing else uses, so that the node neither sends nor lists them')
     parser.add_argument('-o', '--output', help='folder for the files written (default: "converted" next to the first backup)')
     args = parser.parse_args()
+    if args.blank_unused and not (args.masts or args.masts_of):
+        parser.error('--blank-unused needs --masts, --masts-only or --masts-of')
     folder = args.output or os.path.join(os.path.dirname(os.path.abspath(args.backups[0])), 'converted')
     try:
         written, warnings = gather(args.backups, folder, chip=args.chip, also=args.also, masts=args.masts,
-                                   masts_of=args.masts_of)
+                                   masts_of=args.masts_of, blank=args.blank_unused)
     except Stop as stop:
         print('Not converted:', stop)
         return 1
