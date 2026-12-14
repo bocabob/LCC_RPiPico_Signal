@@ -1,6 +1,6 @@
 # Signal node specification
 
-**Version 0.2, 2026-12-14.** Phase L4 of [`logic_node_spec.md`](../LCC_RPiPico_Common/logic_node_spec.md):
+**Version 0.3, 2026-12-14.** Phase L4 of [`logic_node_spec.md`](../LCC_RPiPico_Common/logic_node_spec.md):
 "Masts on NeoPixel strings, as a Signal LCC-32H drives them, so its masts can move here too."
 
 The Signal node is the Logic node with signal masts added. Everything in `logic_node_spec.md` holds here
@@ -281,6 +281,20 @@ and track circuits ("Track Circuits.Circuit") go through `tools/gather_condition
 its Port I/O and Node Power Monitor have no place here. After the restore, set the string's line to a pixel
 string (5.2).
 
+**The converter** (ours). `tools/gather_conditionals.py --masts` writes a 32H's masts with the conditionals into one
+restore file, and `--masts-only` writes only the masts, for a Signal node beside the node that holds the
+conditionals. Either way:
+- It takes each 32H's heads that are in a mast (an Enabled head and the Linked heads right after it) and its lamp
+  heads with a lamp under individual control, in their order, numbered from 1 again, with every setting. A Linked
+  head with no Enabled head above it is left out.
+- Each 32H's heads and lamp heads go on a line of their own, line 1 for the first 32H, then 2 to 4; the restore file
+  makes those lines Function 5 and names them after the 32H. More than four 32Hs, 32 heads or 32 lamp heads stop it.
+- Values are checked against this node's CDI, whose numbers are the 32H's; a text longer than this node's is cut.
+- The restore file writes every head and lamp head: those not used are Disabled and In Use by Signal Head.
+- The 32H's block file sets the moved heads Disabled and the moved lamps In Use by Signal Head.
+- The report counts the events the node will list from the file's settings, in the firmware's order (6), and names
+  those past 255.
+
 A 32H's heads are each one three-output driver board in one chain; Position is the board's place in the chain, as
 here. The 32H's driver boards (WS2811) need Function 5, RGB order.
 
@@ -309,9 +323,12 @@ node.
 - `test/test_logic_node.c`: masts and linked heads, rule changes and what they send, a mast's events reaching
   conditionals and outputs, a conditional setting a mast, the chain limit, flashing, Transition down, fading, new
   settings keeping a mast's rule, lamps under individual control on a GRB string, a mast through a power cut,
-  startup answers, a fifth pixel string.
+  startup answers, a fifth pixel string, and the produced list of a 32H's 29 masts of four rules: every speed and
+  Aspect is Set listed, six Aspect Cleared not.
 - `test/test_firmware.cpp`: a two-head mast set up as JMRI writes it, run from the bus, with its pixels, status,
   the answers to Identify Events and Identify Producer (with the track speed's range), the console and a power cut.
+- `test/test_gather_conditionals.py`: the converter's `--masts` and `--masts-only` on small 32H backups: heads and
+  lamp heads carried and packed, lines, block files, notes, event lists and checks, and when they don't fit.
 
 Bench tests with real strings are phase L4's next step.
 
@@ -334,6 +351,7 @@ Bench tests with real strings are phase L4's next step.
     produced list's order: speeds, Aspect is Set, Aspect Cleared (6).
 15. The layout of 7.1 and 7.2, the default events of 7.3, the status of 7.4, the records of 8.
 16. Lamp Description of 16 characters (7.2).
+17. The converter's way with masts: packed heads, a line for each 32H, block files that disable them (9).
 
 ## 13. Phases
 
@@ -341,5 +359,5 @@ Bench tests with real strings are phase L4's next step.
 |---|---|---|
 | S1 | This firmware: masts, lamps, pixel strings, CDI that restores a 32H's masts, PC tests | done, 2026-12-14 |
 | S2 | Bench: a string of WS2811 boards and one of WS2812 pixels; flash, effects, fade by eye; a 32H backup restored | to do |
-| S3 | `tools/gather_conditionals.py` to write the masts with the conditionals, and to say when a 32H's masts don't fit | to do |
+| S3 | `tools/gather_conditionals.py` to write the masts with the conditionals, or alone, and to say when a 32H's masts don't fit (9) | done, 2026-12-14 |
 | S4 | On the layout: a 32H's masts and conditionals moved here | to do |

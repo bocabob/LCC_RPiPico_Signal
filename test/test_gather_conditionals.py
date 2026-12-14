@@ -25,10 +25,11 @@ def event(node, n):
     return f'{node}.{n >> 8:02X}.{n & 255:02X}'
 
 
-def backup(folder, kind, node, name, conditionals, circuits=None):
+def backup(folder, kind, node, name, conditionals, circuits=None, heads=None, lamp_heads=None):
     """A backup of a Tower LCC (rev-C7e1) or a Signal LCC-32H (rev-C1c). conditionals: {number from 1: {setting:
     value}}, settings named as in the backup after "Conditionals.Logic(n)."; the rest are the node's defaults.
-    circuits: {number from 1: (description, link)}."""
+    circuits: {number from 1: (description, link)}. A 32H's heads and lamp heads: {number from 1: {setting: value}},
+    named after "Rule to Aspect.Signal Heads(n)." and "Individual Lamp Control.Lamp Heads(n)."."""
     tower = kind == 'tower'
     lines = [('NODE ID' if tower else 'Node ID') + f'.Your name and description for this node.Node Name={name}']
     for n in range(32):
@@ -55,11 +56,38 @@ def backup(folder, kind, node, name, conditionals, circuits=None):
         lines += [f'{prefix}({n}).{"Remote Mast" if tower else "Remote Signal"} Description={description}',
                   f'{prefix}({n}).Link Address={link}']
     if not tower:
-        lines.append(f'Rule to Aspect.Signal Heads(0).Link Address={event(node, 0x168)}')
+        for h in range(32):
+            lines += [f'{g.HEAD % h}{k}={v}' for k, v in dict(head_defaults(node, h), **(heads or {}).get(h + 1, {})).items()]
+        for n in range(32):
+            lines += [f'{g.LAMP_HEAD % n}{k}={v}' for k, v in dict(lamp_defaults(node, n), **(lamp_heads or {}).get(n + 1, {})).items()]
     path = os.path.join(folder, f'config.{node}-{name}-{"rev-C7e1" if tower else "rev-C1c"}-2026-12-13-15-51-18.txt')
     with open(path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     return path
+
+
+def head_defaults(node, h):
+    """A 32H's head as it comes: Disabled, with events of its own. Its track circuit is a multiple of eight."""
+    base = 0x1000 + h * 64
+    s = {'Signal Processing': 0, 'Position': h + 1, 'Signal Description': '', 'Link Address': event(node, base + 48),
+         'Lamp Fade': 0, 'Lamp 1 Intensity (0-255)': 128, 'Lamp 2 Intensity (0-255)': 128, 'Lamp 3 Intensity (0-255)': 128}
+    for r in range(16):
+        s.update({f'Rule({r}).Rule Name': 0, f'Rule({r}).Track Speed': 0, f'Rule({r}).Set Aspect': event(node, base + r * 3),
+                  f'Rule({r}).Aspect is Set': event(node, base + r * 3 + 1),
+                  f'Rule({r}).Aspect Cleared': event(node, base + r * 3 + 2)})
+        for i in range(3):
+            s.update({f'Rule({r}).Appearance({i}).Lamp Phase (A-B) - Flash Rate': 0, f'Rule({r}).Appearance({i}).Effect': 0})
+    return s
+
+
+def lamp_defaults(node, n):
+    s = {'Position': 0}
+    for i in range(3):
+        a = f'Appearance({i}).'
+        s.update({a + 'Lamp Description': '', a + 'Lamp On': event(node, 0x2000 + n * 8 + i * 2),
+                  a + 'Lamp Off': event(node, 0x2001 + n * 8 + i * 2), a + 'Lamp Fade': 0, a + 'Lamp Assignment': 0,
+                  a + 'Lamp Phase (A-B) - Flash Rate': 4, a + 'Lamp Intensity (0-255)': 55})
+    return s
 
 
 def read(path):
@@ -67,15 +95,20 @@ def read(path):
         return dict(line.rstrip('\n').split('=', 1) for line in f)
 
 
-def run(folder, paths, chip=32):
+def run(folder, paths, chip=32, masts=''):
     """Returns (restore file as a dict, the message if it stopped)."""
     out = os.path.join(folder, 'out')
     shutil.rmtree(out, ignore_errors=True)
     try:
-        g.gather(paths, out, chip)
+        g.gather(paths, out, chip, masts=masts)
     except g.Stop as stop:
         return None, str(stop)
-    return read(os.path.join(out, 'logic_node_restore.txt')), None
+    return read(os.path.join(out, 'signal_node_restore.txt' if masts else 'logic_node_restore.txt')), None
+
+
+def report_text(folder):
+    with open(os.path.join(folder, 'out', 'report.md'), encoding='utf-8') as f:
+        return f.read()
 
 
 TOWER = '02.01.57.00.03.07'
@@ -243,6 +276,141 @@ def test_64kb():
         check('the 32 KB names are all in the 64 KB CDI', names32 <= set(names), True)
 
 
+H = 'Rule to Aspect.Signal Heads(%d).'
+LH = 'Individual Lamp Control.Lamp Heads(%d).'
+
+
+def rules(names, speeds, phases=None):
+    """Settings for a head's first rules: their Rule Names and Track Speeds, and the lamps' phases."""
+    s = {}
+    for r, (name, speed) in enumerate(zip(names, speeds)):
+        s.update({f'Rule({r}).Rule Name': name, f'Rule({r}).Track Speed': speed})
+        for i, phase in enumerate((phases or {}).get(r, ())):
+            s[f'Rule({r}).Appearance({i}).Lamp Phase (A-B) - Flash Rate'] = phase
+    return s
+
+
+def test_masts():
+    with tempfile.TemporaryDirectory() as folder:
+        north_heads = {
+            1: dict(rules((1, 22, 30), (0, 5, 7), {0: (0, 0, 1), 1: (0, 4, 0), 2: (1, 0, 0)}), **{
+                'Signal Processing': 1, 'Position': 2, 'Signal Description': 'U4-R', 'Lamp Fade': 1,
+                'Lamp 2 Intensity (0-255)': 200, 'Rule(0).Appearance(1).Effect': 1}),
+            2: {'Signal Processing': 2, 'Position': 3},
+            4: {'Signal Processing': 2},                                    # no Enabled head above it
+            5: dict(rules((1,), (0,)), **{'Signal Processing': 1, 'Position': 2, 'Signal Description': 'L8-L'}),
+        }
+        north_lamps = {3: {'Position': 9, 'Appearance(1).Lamp Assignment': 1,
+                           'Appearance(1).Lamp Description': 'Yard light by the shed', 'Appearance(1).Lamp Phase (A-B) - Flash Rate': 7}}
+        stop_north = event(SIGNAL, 0x1000)                                  # head 1's Stop
+        north = backup(folder, '32h', SIGNAL, 'North 32H',
+                       {1: {'Description': 'stop', 'Function': 2, 'Logic Operation': 7, 'Action(0).Condition': 1,
+                            'Action(0).Action Event': stop_north}}, heads=north_heads, lamp_heads=north_lamps)
+        south = backup(folder, '32h', OTHER, 'South 32H', {}, heads={1: dict(rules((1,), (0,)), **{'Signal Processing': 1})})
+        tower = backup(folder, 'tower', TOWER, 'Island Turnouts',
+                       {1: {'Function': 3, 'Logic Operation': 7, 'Variable #1.Source': 1}},
+                       {1: ('U4R', event(SIGNAL, 0x1030))})
+
+        restore, stopped = run(folder, [north, south, tower], masts='only')
+        check('masts only: it converts', stopped, None)
+        check('no conditionals and no track circuits', [k for k in restore if k.startswith(('Conditionals.', 'Track '))], [])
+        check('head 1 is the Enabled head', (restore[H % 0 + 'Signal Processing'], restore[H % 0 + 'Signal Description'],
+                                             restore[H % 0 + 'Position'], restore[H % 0 + 'Line']), ('1', 'U4-R', '2', '1'))
+        check('its settings', (restore[H % 0 + 'Lamp Fade'], restore[H % 0 + 'Lamp 2 Intensity (0-255)'],
+                               restore[H % 0 + 'Link Address'], restore[H % 0 + 'Rule(1).Rule Name'],
+                               restore[H % 0 + 'Rule(1).Track Speed'], restore[H % 0 + 'Rule(2).Aspect Cleared'],
+                               restore[H % 0 + 'Rule(1).Appearance(1).Lamp Phase (A-B) - Flash Rate'],
+                               restore[H % 0 + 'Rule(0).Appearance(1).Effect']),
+              ('1', '200', event(SIGNAL, 0x1030), '22', '5', event(SIGNAL, 0x1008), '4', '1'))
+        check('every rule, used or not', restore[H % 0 + 'Rule(15).Set Aspect'], event(SIGNAL, 0x1000 + 45))
+        check('head 2 is linked to it', (restore[H % 1 + 'Signal Processing'], restore[H % 1 + 'Position']), ('2', '3'))
+        check('a Disabled head and a lonely Linked one are left out', (restore[H % 2 + 'Signal Description'],
+                                                                         restore[H % 2 + 'Link Address']), ('L8-L', event(SIGNAL, 0x1130)))
+        check('the next 32H is on line 2', (restore[H % 3 + 'Signal Processing'], restore[H % 3 + 'Line'],
+                                            restore[H % 3 + 'Link Address']), ('1', '2', event(OTHER, 0x1030)))
+        check('the rest are Disabled', (restore[H % 4 + 'Signal Processing'], restore[H % 31 + 'Signal Processing']), ('0', '0'))
+        check('only Signal Processing for the rest', H % 4 + 'Position' in restore, False)
+        check('a lamp head with an individual lamp', (restore[LH % 0 + 'Position'], restore[LH % 0 + 'Line'],
+                                                      restore[LH % 0 + 'Appearance(1).Lamp Assignment'],
+                                                      restore[LH % 0 + 'Appearance(1).Lamp Phase (A-B) - Flash Rate'],
+                                                      restore[LH % 0 + 'Appearance(1).Lamp On'],
+                                                      restore[LH % 0 + 'Appearance(0).Lamp Assignment']),
+              ('9', '1', '1', '7', event(SIGNAL, 0x2000 + 2 * 8 + 2), '0'))
+        check('its description is cut to 15', restore[LH % 0 + 'Appearance(1).Lamp Description'], 'Yard light by t')
+        check('the other lamp heads are not under individual control',
+              [restore[LH % 1 + f'Appearance({i}).Lamp Assignment'] for i in range(3)], ['0', '0', '0'])
+        check('two pixel strings', (restore['Lines.Lines(0).Function'], restore['Lines.Lines(1).Function'],
+                                    restore['Lines.Lines(1).Description']), ('5', '5', 'South 32H'))
+        check('the other lines are as they are', 'Lines.Lines(2).Function' in restore, False)
+        names = g.setting_names()
+        check('every setting is one of CDI.xml\'s', set(restore) <= set(names), True)
+        check('in CDI.xml\'s order', list(restore), [n for n in names if n in restore])
+        out = os.path.join(folder, 'out')
+        check('the 32H\'s block file', read(os.path.join(out, f'block.{SIGNAL}.North_32H.txt')),
+              {H % 0 + 'Signal Processing': '0', H % 1 + 'Signal Processing': '0', H % 4 + 'Signal Processing': '0',
+               LH % 2 + 'Appearance(1).Lamp Assignment': '0'})
+        check('none for the Tower', os.path.exists(os.path.join(out, f'block.{TOWER}.Island_Turnouts.txt')), False)
+        text = report_text(folder)
+        check('the report: what is used', '4 of 32 signal heads, in 3 masts, and 1 of 32 lamp heads are used, on 2 pixel '
+                                          'strings.' in text, True)
+        check('the report notes the lonely Linked head', 'North 32H, head 4: Linked to Previous, with no Enabled head' in text, True)
+        check('the report notes the shared pixel', 'North 32H, heads 1 and 5: both on pixel 2' in text, True)
+        check('the report notes the cut', 'Here it has 15: "Yard light by t"' in text, True)
+        check('the report: the Tower is only read', '- Island Turnouts: no masts of a Signal LCC-32H' in text, True)
+        check('the report: the lists', 'The node lists 7 consumed and 13 produced events' in text, True)
+        check('a Set Aspect that nothing sends', f'{event(SIGNAL, 0x1003)}, head 1 here (U4-R), rule 2, Set Aspect' in text, True)
+        check('but not one a conditional sends', f'{stop_north}, head 1 here' in text, False)
+        check('a speed nothing watches', '- head 3 here (L8-L)' in text, True)
+        check('but not one a Tower watches', '- head 1 here (U4-R)\n' in text, False)
+
+        restore, stopped = run(folder, [north, tower], masts='with')
+        check('masts with conditionals: it converts', stopped, None)
+        check('the conditionals', (restore[C % 0 + 'Description'], restore[C % 1 + 'Group Function'], restore[R % 0 + 'Link']),
+              ('stop', '2', event(SIGNAL, 0x1030)))
+        check('and the masts', (restore[H % 0 + 'Signal Description'], restore[H % 2 + 'Signal Processing']), ('U4-R', '1'))
+        check('the block file has both', read(os.path.join(out, f'block.{SIGNAL}.North_32H.txt')),
+              {'Conditionals.Logic(0).Function': '0', H % 0 + 'Signal Processing': '0', H % 1 + 'Signal Processing': '0',
+               H % 4 + 'Signal Processing': '0', LH % 2 + 'Appearance(1).Lamp Assignment': '0'})
+        text = report_text(folder)
+        check('a mast\'s Set Aspect that a moved conditional sends is not lonely', f'- {stop_north}' in text, False)
+        check('the lists, with the conditional\'s', 'The node lists 8 consumed and 11 produced events' in text, True)
+        restore, stopped = run(folder, [north, tower])
+        check('without --masts, no masts', [k for k in restore if k.startswith(('Rule to', 'Individual', 'Lines'))], [])
+
+
+def test_mast_limits():
+    with tempfile.TemporaryDirectory() as folder:
+        big = {h + 1: dict(rules((1, 2, 3, 4), (0, 2, 4, 7)), **{'Signal Processing': 1}) for h in range(29)}
+        path = backup(folder, '32h', SIGNAL, 'North 32H', {}, heads=big)
+        try:
+            _, warnings = g.gather([path], os.path.join(folder, 'out'), masts='only')
+        except g.Stop as stop:
+            warnings = str(stop)
+        check('29 masts of four rules: six too many', warnings,
+              [f'6 produced events don\'t fit the node\'s list of 255: see {os.path.join(folder, "out", "report.md")}'])
+        text = report_text(folder)
+        check('the speeds are listed', 'track speed\n' in text.split('don\'t fit')[1], False)
+        check('the last six Aspect Cleared are not', text.count(', Aspect Cleared\n'), 6)
+        check('the last of them', f'- {event(SIGNAL, 0x1000 + 28 * 64 + 11)}, head 29 here (), rule 4, Aspect Cleared' in text, True)
+
+        many = [backup(folder, '32h', f'02.01.57.11.01.{n:02X}', f'S{n}', {}, heads={1: {'Signal Processing': 1}})
+                for n in range(5)]
+        check('five strings', run(folder, many, masts='only')[1].startswith(
+            'they don\'t fit: the masts of 5 Signal LCC-32H nodes, each on a pixel string of its own, and this node drives 4'), True)
+        check('four fit', run(folder, many[:4], masts='only')[1], None)
+        twenty = {h + 1: {'Signal Processing': 1 if h % 2 == 0 else 2} for h in range(20)}
+        two = [backup(folder, '32h', f'02.01.57.11.02.{n:02X}', f'T{n}', {}, heads=twenty) for n in range(2)]
+        check('too many heads', run(folder, two, masts='only')[1].startswith(
+            'they don\'t fit: 40 signal heads in masts, and this node has 32'), True)
+        check('the report says what each needs', '| T0 | 20 | 0 |' in report_text(folder), True)
+        bad = backup(folder, '32h', SIGNAL, 'Bad', {}, heads={1: {'Signal Processing': 1, 'Rule(0).Track Speed': 9}})
+        check('a value this node doesn\'t take', run(folder, [bad], masts='only')[1],
+              f'Bad: {H % 0}Rule(0).Track Speed is 9, which this tool doesn\'t know as a Track Speed')
+        none = backup(folder, '32h', SIGNAL, 'Dark', {})
+        check('a 32H with no masts', run(folder, [none], masts='only')[1], None)
+        check('says so', '- Dark: it has no masts and no lamps under individual control' in report_text(folder), True)
+
+
 def test_names():
     """The names JMRI gives settings, on a CDI with every case."""
     with tempfile.TemporaryDirectory() as folder:
@@ -261,6 +429,8 @@ def main():
     test_tower_and_32h()
     test_64kb()
     test_stops()
+    test_masts()
+    test_mast_limits()
     test_names()
     print(f'{checks} checks, {failures} failed.')
     return int(failures != 0)

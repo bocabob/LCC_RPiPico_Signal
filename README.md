@@ -48,8 +48,8 @@ risk.
   Lamps flash, strobe, fade like bulbs and can show a searchlight's passing colors.
 - **Lamps of their own:** 96 more lamps, each turned on and off by two events.
 - **Pixel strings:** up to four lines each drive a string of 64 WS2811 driver boards or WS2812 pixels.
-- **A 32H's masts move here** with JMRI's Restore: every setting has the 32H's name
-  ([below](#moving-a-signal-lcc-32h-here)).
+- **A 32H's masts move here** with the converter, which also checks them, or with JMRI's Restore alone: every
+  setting has the 32H's name ([below](#moving-a-signal-lcc-32h-here)).
 - **64 conditionals, or 128** with a 64 KB settings chip ([below](#a-64-kb-settings-chip)). Each has two variables
   set by events, a function that combines them, a delay and four actions that send events. Consecutive
   conditionals can form a group, such as a signal mast.
@@ -64,8 +64,7 @@ risk.
 - **Live status in JMRI:** every variable, result and running delay.
 - **Event loops are stopped** instead of flooding the bus, and the status page names the conditional.
 
-**Not yet:** a run on a board with real strings (phase S2), and a converter that writes a 32H's masts and
-conditionals in one file (phase S3).
+**Not yet:** a run on a board with real strings (phase S2).
 
 ---
 
@@ -204,28 +203,47 @@ the top head passes yellow for half a second.
 
 ## Moving a Signal LCC-32H here
 
-The masts' settings have the 32H's names, so JMRI's **Restore...** puts them here by name.
+The masts' settings have the 32H's names. The converter, [below](#moving-conditionals-from-tower-lcc-and-signal-lcc-32h-nodes),
+carries them with `--masts` or `--masts-only`, and checks them on the way:
+- It takes the heads that are in a mast, and the lamp heads with a lamp under individual control, with every
+  setting, and numbers them from 1 again. Each 32H's are on a pixel string of their own: line 1 for the first 32H,
+  then 2, 3 and 4. The restore file makes those lines pixel strings of WS2811 boards (RGB order), as a 32H drives.
+- It checks every value, and stops for one this node doesn't take, or for more than 32 heads, 32 lamp heads or
+  four 32Hs. A Linked head with no Enabled head above it is left out, and a description longer than this node's is
+  cut. The report says each time.
+- `report.md` counts the events the node will list, of 255 of each kind, and names those that don't fit. It lists
+  the Set Aspect events that no node in the backups sends, and the masts whose track speeds no node watches.
+- The 32H's block file also sets its moved heads Disabled, so that the 32H and this node don't both drive them.
 
-1. In JMRI, open the 32H's configuration and press **Backup...**.
-2. Open this node's configuration, press **Restore...**, choose the file, then **Save Changes**. JMRI fills in
-   Rule to Aspect and Individual Lamp Control. The 32H's other settings have no place here by that name.
-3. Set line 1's Function to `Pixel string, RGB order (WS2811)` and wire the 32H's string of driver boards to it,
-   in the same order: Position is a board's place in the chain, as on the 32H.
-4. Move the 32H's conditionals and track circuits with the converter, [below](#moving-conditionals-from-tower-lcc-and-signal-lcc-32h-nodes).
-   It replaces every conditional and received track circuit here, so do it before you add your own.
+**One Signal node for each 32H, and the conditionals on another node.** This keeps each 32H's events in one node's
+lists. Make the conditionals' node as in the next section, from every node's backups. Then for each 32H:
+```
+py -3 tools/gather_conditionals.py layout_configs/config.02.01.57.11.00.14-*.txt --masts-only --also layout_configs/config.*.txt -o layout_configs/north
+```
+Restore `signal_node_restore.txt` from that folder onto the 32H's Signal node, then its block file onto the 32H.
+`--masts-only` leaves the Signal node's conditionals and track circuits as they are. A 32H with 29 masts of four
+rules has 6 produced events too many even then: Aspect Cleared events, which the report names.
 
-Every signal setting in two 32H rev-C1c backups was checked to have its place here. A 32H has 32 heads, as this
-node does, but a mast with many rules uses many events: see [`signal_node_spec.md`](signal_node_spec.md) 10.
+**A 32H's masts and conditionals on one Signal node:** give the 32H's backup, and any other node's whose
+conditionals go there too, with `--masts`. The restore file holds both, and replaces every conditional, received
+track circuit, signal head and individual lamp on the node.
+
+Then wire each 32H's string of driver boards to its line, in the same order: Position is a board's place in the
+chain, as on the 32H.
+
+**Without the converter,** JMRI's **Restore...** with the 32H's own backup also fills in Rule to Aspect and
+Individual Lamp Control, by name, with nothing checked. Then set line 1's Function to `Pixel string, RGB order
+(WS2811)`. Every signal setting in two 32H rev-C1c backups was checked to have its place here.
 
 ---
 
 ## Moving conditionals from Tower LCC and Signal LCC-32H nodes
 
 [`tools/gather_conditionals.py`](tools/gather_conditionals.py) gathers the conditionals of RR-CirKits nodes into one
-file to restore onto this node. It reads Tower LCC (software rev-C7e1) and Signal LCC-32H (rev-C1c). It was written
-for the Logic node, whose settings this node has too. A 32H that keeps driving its masts gets from the conditionals
-here the same events its own conditionals sent; masts moved here ([above](#moving-a-signal-lcc-32h-here)) get them
-just the same.
+file to restore onto this node, or onto a Logic node, whose settings this node has too. It reads Tower LCC (software
+rev-C7e1) and Signal LCC-32H (rev-C1c). A 32H that keeps driving its masts gets from the conditionals here the same
+events its own conditionals sent; masts moved to a Signal node ([above](#moving-a-signal-lcc-32h-here)) get them
+just the same. Without `--masts` or `--masts-only` it moves only conditionals and track circuits.
 
 1. In JMRI, open each node's configuration and press **Backup...**. Put the files in one folder, such as
    `layout_configs` here, which git ignores. Back up the other nodes too: the tool uses them to check events.
@@ -236,8 +254,9 @@ just the same.
    The first files are converted, and those after `--also` are only read. It writes to `layout_configs/converted`.
    For a node with a [64 KB chip](#a-64-kb-settings-chip), add `--chip 64`. When things don't fit 32 KB but would
    fit 64 KB, the tool says so.
-3. Read `report.md`: what went where, and **Events to check**, which lists events that the moved conditionals
-   send or watch and no other node in the backups uses. That can be JMRI, or a mistake that was already there.
+3. Read `report.md`: what went where, **Event lists**, which says whether the node can list all their events, and
+   **Events to check**, which lists events that the moved conditionals send or watch and no other node in the
+   backups uses. That can be JMRI, or a mistake that was already there.
 4. Open this node's configuration, press **Restore...**, choose `logic_node_restore.txt`, then **Save Changes**. It
    replaces **every** conditional and every received track circuit on this node.
 5. Right away, do the same on each old node with its `block.<node ID>.<name>.txt`. It blocks the conditionals that

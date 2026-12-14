@@ -1,7 +1,8 @@
 """
-gather_conditionals.py -- gathers the conditionals of RR-CirKits nodes into one file to restore onto this node.
+gather_conditionals.py -- gathers the conditionals of RR-CirKits nodes into one file to restore onto this node, and
+with --masts, the masts of Signal LCC-32H nodes too.
 
-    py -3 tools/gather_conditionals.py BACKUP... [--also BACKUP...] [--chip 64] [-o FOLDER]
+    py -3 tools/gather_conditionals.py BACKUP... [--also BACKUP...] [--chip 64] [--masts | --masts-only] [-o FOLDER]
 
 Each BACKUP is a file saved with "Backup..." in a node's configuration window in JMRI. The nodes it converts:
 
@@ -24,6 +25,16 @@ differently. What this node can't do the same way stops the conversion with a me
 conditionals or track circuits than this node has (both are read from CDI.xml, or CDI_64KB.xml with --chip 64).
 Track circuits 1 to 8 here are watched with Sources 1 to 8, as on a Tower LCC; the rest with "The track circuit in
 Number".
+
+Signal: --masts also moves the masts and individual lamps of the 32Hs among BACKUP, for a node that holds them with
+the conditionals; --masts-only moves only those, for a node beside the one that holds the conditionals, and leaves
+its conditionals and track circuits as they are. The restore file is then signal_node_restore.txt, and it replaces
+every signal head and individual lamp on the node. The heads in a mast, and the lamp heads with a lamp under
+individual control, keep their order and settings, numbered from 1 again. Each 32H's are on a pixel string of their
+own, line 1 for the first 32H, then 2, 3 and 4, and the restore file makes those lines pixel strings (WS2811, as a
+32H drives). Each value is checked against CDI.xml, whose numbers are the 32H's; a text longer than this node's is cut,
+with a note. The block files also set the moved heads Disabled and the moved lamps In Use by Signal Head. The report
+counts the events the node will list, as the firmware lists them, and names those that don't fit in 255.
 
 The settings' names in the restore file are made from CDI.xml the way JMRI makes them. That was checked against
 JMRI backups of three other nodes of this family, whose CDI.xml files were at hand.
@@ -67,6 +78,16 @@ ACTION_WHEN = {0: 0, 2: 1, 3: 2, 4: 3}         # Send then Exit Group, Send then
 ACTION_WHEN_MISSING = {5: 'AND with Next', 6: 'OR with Next'}
 CONDITIONALS = 32
 
+# Signal: the masts, by the 32H's names, which are this node's (signal_node_spec.md 9).
+HEAD = 'Rule to Aspect.Signal Heads(%d).'
+LAMP_HEAD = 'Individual Lamp Control.Lamp Heads(%d).'
+DISABLED, ENABLED, LINKED = 0, 1, 2     # Signal Processing
+INDIVIDUAL = 1                          # Lamp Assignment
+RULES, LAMPS = 16, 3
+PIXELS_RGB = 5                          # a line's Function: a string of WS2811 driver boards, as a 32H drives
+STRINGS = 4                             # SIGNAL_STRINGS: pixel strings a node drives
+LISTED = 255                            # LOGIC_NODE_EVENTS: events of each kind the node lists
+
 
 class Stop(Exception):
     """A backup that can't be converted. Nothing is written."""
@@ -75,6 +96,11 @@ class Stop(Exception):
 def setting_names(cdi_path=CDI):
     """Every setting's name as JMRI writes it in a backup: segment, then groups, then the setting, with (n) after a
     replicated group, counted from 0. A segment without a name is "seg" and its place among <cdi>'s elements."""
+    return [name for name, _ in settings_of(cdi_path)]
+
+
+def settings_of(cdi_path):
+    """Every setting's name, as setting_names() gives it, with its element in the CDI."""
     root = ET.parse(cdi_path).getroot()
     names = []
 
@@ -92,7 +118,7 @@ def setting_names(cdi_path=CDI):
                 else:
                     walk(child, prefix + (name + '.' if name else ''))
             elif child.tag in ('int', 'string', 'eventid', 'float'):
-                names.append(prefix + name_of(child))
+                names.append((prefix + name_of(child), child))
 
     for i, segment in enumerate(root):
         if segment.tag == 'segment':
@@ -106,13 +132,28 @@ class Target:
     def __init__(self, chip=32):
         self.chip = chip
         self.cdi = os.path.basename(CDI_FOR[chip])
-        self.names = setting_names(CDI_FOR[chip])
+        self.elements = dict(settings_of(CDI_FOR[chip]))
+        self.names = list(self.elements)
         known = set(self.names)
         self.conditionals = sum(1 for n in self.names if re.fullmatch(r'Conditionals\.Conditionals\(\d+\)\.Group Function', n))
         self.circuits = sum(1 for n in self.names if re.fullmatch(r'Track Circuits Received\.Circuits\(\d+\)\.Link', n))
         for n in (self.conditional(0, 'Group Function'), self.conditional(0, 'Actions(3).Event'), self.circuit(0, 'Link')):
             if n not in known:
                 raise Stop(f'{self.cdi} has no setting "{n}": this tool needs updating')
+        # Signal: the heads' and lamp heads' settings, named after their prefix.
+        self.heads = sum(1 for n in self.names if re.fullmatch(r'Rule to Aspect\.Signal Heads\(\d+\)\.Signal Processing', n))
+        self.lamp_heads = sum(1 for n in self.names if re.fullmatch(r'Individual Lamp Control\.Lamp Heads\(\d+\)\.Position', n))
+        self.head_settings = [n[len(HEAD % 0):] for n in self.names if n.startswith(HEAD % 0)]
+        self.lamp_settings = [n[len(LAMP_HEAD % 0):] for n in self.names if n.startswith(LAMP_HEAD % 0)]
+
+    def choices(self, name):
+        """The numbers a setting takes: its map's, or from its min to its max."""
+        element = self.elements[name]
+        values = [int(r.findtext('property')) for r in element.findall('map/relation')]
+        if values:
+            return values
+        top = (1 << (8 * int(element.get('size', '1')))) - 1
+        return range(int(element.findtext('min') or 0), int(element.findtext('max') or top) + 1)
 
     @staticmethod
     def conditional(i, name):
@@ -184,12 +225,16 @@ def uses(operation):
 
 
 class Gathering:
-    def __init__(self, target):
+    def __init__(self, target, masts=''):
         self.target = target
+        self.masts = masts          # Signal: '', 'with' (the conditionals' and the masts') or 'only'
         self.conditionals = []      # (backup, its number counted from 1, {this node's setting: value})
         self.circuits = {}          # link -> (description, [(backup, its circuit number)])
         self.notes = []
         self.moved = {}             # backup -> [its numbers counted from 1]
+        self.heads = []             # Signal: (backup, its head counted from 0, {setting after HEAD: value})
+        self.lamp_heads = []        # Signal: (backup, its lamp head counted from 0, {setting after LAMP_HEAD: value})
+        self.strings = []           # Signal: the 32Hs, one for each pixel string, line 1 first
 
     def circuit_for(self, backup, number, prefix, describe):
         link = backup.event(prefix % (number - 1) + 'Link Address')
@@ -269,6 +314,121 @@ class Gathering:
         if moved:
             self.moved[backup] = moved
 
+    # ------------------------------------------------------------ Signal: masts
+
+    def copy(self, backup, key, name):
+        """backup's value for key, checked as this node's setting name takes it. A text too long is cut."""
+        element = self.target.elements[name]
+        if element.tag == 'eventid':
+            return backup.event(key)
+        if element.tag == 'string':
+            text = backup.get(key)
+            room = int(element.get('size')) - 1
+            if len(text) > room:
+                self.notes.append(f'{backup.name}: {key} is "{text}", {len(text)} characters. Here it has '
+                                  f'{room}: "{text[:room]}".')
+            return text[:room]
+        return backup.number(key, self.target.choices(name), 'a ' + name.rsplit('.', 1)[-1])
+
+    def add_masts(self, backup):
+        """A 32H's heads that are in a mast, and its lamp heads with a lamp under individual control, with every
+        setting, on a pixel string of their own. Returns whether there were any."""
+        if not self.target.heads:
+            raise Stop(f'{self.target.cdi} has no signal heads: this tool needs updating')
+        line = len(self.strings) + 1
+        processing = self.target.choices(HEAD % 0 + 'Signal Processing')
+        heads, mast = [], None
+        h = 0
+        while HEAD % h + 'Signal Processing' in backup.values:
+            how = backup.number(HEAD % h + 'Signal Processing', processing, 'a Signal Processing')
+            if how == ENABLED:
+                mast = h
+            elif how == LINKED and mast is None:
+                self.notes.append(f'{backup.name}, head {h + 1}: Linked to Previous, with no Enabled head above it, so '
+                                  'it is in no mast. It is left out.')
+            elif how == DISABLED:
+                mast = None
+            if how == ENABLED or (how == LINKED and mast is not None):
+                heads.append(h)
+            h += 1
+        lamp_heads = []
+        assignment = self.target.choices(LAMP_HEAD % 0 + 'Appearance(0).Lamp Assignment')
+        n = 0
+        while LAMP_HEAD % n + 'Position' in backup.values:
+            if any(backup.number(LAMP_HEAD % n + f'Appearance({i}).Lamp Assignment', assignment, 'a Lamp Assignment')
+                   == INDIVIDUAL for i in range(LAMPS)):
+                lamp_heads.append(n)
+            n += 1
+        if not heads and not lamp_heads:
+            return False
+        self.strings.append(backup)
+        pixels = {}
+        for h in heads:                     # every head takes the same values as the first
+            values = {name: line if name == 'Line' else self.copy(backup, HEAD % h + name, HEAD % 0 + name)
+                      for name in self.target.head_settings}
+            self.heads.append((backup, h, values))
+            position = values['Position']
+            if position and position in pixels:
+                self.notes.append(f'{backup.name}, heads {pixels[position] + 1} and {h + 1}: both on pixel {position}. Here '
+                                  'the first one\'s lamps are shown.')
+            pixels.setdefault(position, h)
+        for n in lamp_heads:
+            values = {name: line if name == 'Line' else self.copy(backup, LAMP_HEAD % n + name, LAMP_HEAD % 0 + name)
+                      for name in self.target.lamp_settings}
+            self.lamp_heads.append((backup, n, values))
+        return True
+
+    def mast_heads(self):
+        """(head here counted from 0, its values) for each Enabled head: a mast's rules and events are its."""
+        return [(t, values) for t, (_, _, values) in enumerate(self.heads) if values['Signal Processing'] == ENABLED]
+
+    def individual_lamps(self):
+        """(lamp head here counted from 0, lamp counted from 0, its values) for each lamp under individual control."""
+        return [(t, i, values) for t, (_, _, values) in enumerate(self.lamp_heads) for i in range(LAMPS)
+                if values[f'Appearance({i}).Lamp Assignment'] == INDIVIDUAL]
+
+    def lists(self):
+        """The events the node lists, consumed and produced, in the firmware's order (logic_node.c listConsumed()
+        and listProduced()): [(event, what it is)], each event once, blanks left out. All of them, also those past
+        LISTED. Lines that this file doesn't set are taken to be unused."""
+        consumed, produced = {}, {}
+
+        def add(events, event, what):
+            if event != BLANK and event not in events:
+                events[event] = what
+        for i, (link, _) in enumerate(self.circuits.items()):
+            if int(link.replace('.', ''), 16) % 8:
+                for speed in range(8):
+                    add(consumed, speed_event(link, speed), f'track circuit {i + 1} here, speed {speed}')
+        for i, (_, _, c) in enumerate(self.conditionals):
+            for which, used in zip((1, 2), uses(c['Logic Function'])):
+                if used and c[f'Variable {which}.Source'] == 0:
+                    for e in ('false', 'true'):
+                        add(consumed, c[f'Variable {which}.Event to set {e}'], f'conditional {i + 1} here, Variable {which}')
+        for t, h in self.mast_heads():
+            for r in range(RULES):
+                if h[f'Rule({r}).Rule Name']:
+                    add(consumed, h[f'Rule({r}).Set Aspect'], f'head {t + 1} here ({h["Signal Description"]}), rule {r + 1}, Set Aspect')
+        for t, i, lamp in self.individual_lamps():
+            for e in ('Off', 'On'):
+                add(consumed, lamp[f'Appearance({i}).Lamp {e}'], f'lamp head {t + 1} here, lamp {i + 1}, Lamp {e}')
+        for i, (_, _, c) in enumerate(self.conditionals):
+            for a in range(4):
+                if c[f'Actions({a}).Send']:
+                    add(produced, c[f'Actions({a}).Event'], f'conditional {i + 1} here, action {a + 1}')
+        for t, h in self.mast_heads():
+            link = h['Link Address']
+            for speed in (range(1) if int(link.replace('.', ''), 16) % 8 == 0 else range(8)):
+                add(produced, speed_event(link, speed), f'head {t + 1} here ({h["Signal Description"]}), track speed')
+        for kind in ('Aspect is Set', 'Aspect Cleared'):
+            for t, h in self.mast_heads():
+                for r in range(RULES):
+                    if h[f'Rule({r}).Rule Name']:
+                        add(produced, h[f'Rule({r}).{kind}'], f'head {t + 1} here ({h["Signal Description"]}), rule {r + 1}, {kind}')
+        return list(consumed.items()), list(produced.items())
+
+    # ------------------------------------------------------------ the result
+
     def check(self, target=None):
         target = target or self.target
         problems = []
@@ -276,6 +436,14 @@ class Gathering:
             problems.append(f'{len(self.conditionals)} conditionals, and this node has {target.conditionals}')
         if len(self.circuits) > target.circuits:
             problems.append(f'{len(self.circuits)} track circuits to receive, and this node has {target.circuits}')
+        if len(self.heads) > target.heads:
+            problems.append(f'{len(self.heads)} signal heads in masts, and this node has {target.heads}')
+        if len(self.lamp_heads) > target.lamp_heads:
+            problems.append(f'{len(self.lamp_heads)} lamp heads with lamps under individual control, and this node has '
+                            f'{target.lamp_heads}')
+        if len(self.strings) > STRINGS:
+            problems.append(f'the masts of {len(self.strings)} Signal LCC-32H nodes, each on a pixel string of its own, '
+                            f'and this node drives {STRINGS}')
         return problems
 
     def bigger_chip(self):
@@ -285,64 +453,140 @@ class Gathering:
         return ''
 
     def restore_lines(self):
-        """The restore file, in the CDI's order. Every conditional and every received circuit is written."""
+        """The restore file, in the CDI's order. Every conditional and every received circuit is written, unless
+        only masts move; with masts, every signal head and lamp head, and the lines of their pixel strings."""
         values = {}
-        for i, (_, _, s) in enumerate(self.conditionals):
-            for name, value in s.items():
-                values[self.target.conditional(i, name)] = value
-        for i in range(len(self.conditionals), self.target.conditionals):
-            values[self.target.conditional(i, 'Group Function')] = BLOCKED
-        links = list(self.circuits.items())
-        for i in range(self.target.circuits):
-            description, link = (links[i][1][0][:16], links[i][0]) if i < len(links) else ('', BLANK)
-            values[self.target.circuit(i, 'Description')] = description
-            values[self.target.circuit(i, 'Link')] = link
+        if self.masts != 'only':
+            for i, (_, _, s) in enumerate(self.conditionals):
+                for name, value in s.items():
+                    values[self.target.conditional(i, name)] = value
+            for i in range(len(self.conditionals), self.target.conditionals):
+                values[self.target.conditional(i, 'Group Function')] = BLOCKED
+            links = list(self.circuits.items())
+            for i in range(self.target.circuits):
+                description, link = (links[i][1][0][:16], links[i][0]) if i < len(links) else ('', BLANK)
+                values[self.target.circuit(i, 'Description')] = description
+                values[self.target.circuit(i, 'Link')] = link
+        if self.masts:
+            for line, backup in enumerate(self.strings):
+                values[f'Lines.Lines({line}).Description'] = backup.name[:15]
+                values[f'Lines.Lines({line}).Function'] = PIXELS_RGB
+            for t in range(self.target.heads):
+                if t < len(self.heads):
+                    values.update({HEAD % t + name: value for name, value in self.heads[t][2].items()})
+                else:
+                    values[HEAD % t + 'Signal Processing'] = DISABLED
+            for t in range(self.target.lamp_heads):
+                if t < len(self.lamp_heads):
+                    values.update({LAMP_HEAD % t + name: value for name, value in self.lamp_heads[t][2].items()})
+                else:
+                    values.update({LAMP_HEAD % t + f'Appearance({i}).Lamp Assignment': 0 for i in range(LAMPS)})
         unknown = set(values) - set(self.target.names)
         if unknown:
             raise Stop(f'not in {self.target.cdi}: ' + ', '.join(sorted(unknown)))
         return [f'{name}={values[name]}' for name in self.target.names if name in values]
 
-    @staticmethod
-    def block_lines(moved):
-        return [f'Conditionals.Logic({n - 1}).Function=0' for n in moved]
+    def block_lines(self, backup):
+        """What a moved node gets to block what moved: its conditionals, and its masts and individual lamps."""
+        out = [f'Conditionals.Logic({n - 1}).Function=0' for n in self.moved.get(backup, [])]
+        out += [f'{HEAD % h}Signal Processing={DISABLED}' for b, h, _ in self.heads if b is backup]
+        out += [f'{LAMP_HEAD % n}Appearance({i}).Lamp Assignment=0' for b, n, values in self.lamp_heads if b is backup
+                for i in range(LAMPS) if values[f'Appearance({i}).Lamp Assignment'] == INDIVIDUAL]
+        return out
 
 
-def where_used(backups, skip):
-    """Every event ID in the backups, with where it appears. skip: keys of conditionals that move."""
+def speed_event(link, speed):
+    """A track circuit's event for a speed: its Link Address plus the speed."""
+    value = int(link.replace('.', ''), 16) + speed
+    return '.'.join(f'{(value >> shift) & 255:02X}' for shift in range(56, -8, -8))
+
+
+def where_used(backups, skip, moving=()):
+    """Every event ID in the backups, with where it appears. skip: keys of conditionals that move. moving: (backup,
+    key prefix) of the heads and lamp heads that move."""
     found = {}
+    prefixes = {}
+    for backup, prefix in moving:
+        prefixes.setdefault(backup, []).append(prefix)
     for backup in backups:
+        mine = tuple(prefixes.get(backup, ()))
         for key, value in backup.values.items():
             value = value.strip().upper()
-            if EVENT.match(value) and value != BLANK and (backup, key.split('.Variable')[0].split('.Action')[0]) not in skip:
+            if (EVENT.match(value) and value != BLANK and (backup, key.split('.Variable')[0].split('.Action')[0]) not in skip
+                    and not (mine and key.startswith(mine))):
                 found.setdefault(value, []).append(f'{backup.name}: {key}')
     return found
 
 
 def report(gathering, backups, skipped, problems):
-    out = ['# Conditionals gathered for the Logic node', '']
+    conditionals, masts = gathering.masts != 'only', bool(gathering.masts)
+    out = ['# ' + ('Gathered for the Signal node' if masts else 'Conditionals gathered for the Logic node'), '']
     if problems:
         out += ['**They don\'t fit:** ' + '; '.join(problems) + '. Nothing to restore was written. '
-                + gathering.bigger_chip(), '',
-                'What each node needs:', '', '| Node | Conditionals | Track circuits watched |', '|---|---|---|']
-        for backup, moved in gathering.moved.items():
-            links = {link for link, (_, users) in gathering.circuits.items() if any(b is backup for b, _ in users)}
-            out.append(f'| {backup.name} | {len(moved)} | {len(links)} |')
-        out.append('')
+                + gathering.bigger_chip(), '', 'What each node needs:', '']
+        if conditionals:
+            out += ['| Node | Conditionals | Track circuits watched |', '|---|---|---|']
+            for backup, moved in gathering.moved.items():
+                links = {link for link, (_, users) in gathering.circuits.items() if any(b is backup for b, _ in users)}
+                out.append(f'| {backup.name} | {len(moved)} | {len(links)} |')
+            out.append('')
+        if masts:
+            out += ['| Node | Signal heads in masts | Lamp heads with lamps under individual control |', '|---|---|---|']
+            for backup in gathering.strings:
+                out.append(f'| {backup.name} | {sum(b is backup for b, _, _ in gathering.heads)} | '
+                           f'{sum(b is backup for b, _, _ in gathering.lamp_heads)} |')
+            out.append('')
     else:
-        out += [f'{len(gathering.conditionals)} of {gathering.target.conditionals} conditionals and '
-                f'{len(gathering.circuits)} of {gathering.target.circuits} received track circuits are used, on a Logic '
-                f'node with a {gathering.target.chip} KB chip.', '']
-    out += ['## Conditionals', '', '| Here | From | Its number | Description |', '|---|---|---|---|']
-    for i, (backup, n, s) in enumerate(gathering.conditionals):
-        out.append(f'| {i + 1} | {backup.name} | {n} | {s["Description"]} |')
-    out += ['', '## Track circuits received', '', '| Here | Link | Description | Was |', '|---|---|---|---|']
-    for i, (link, (description, users)) in enumerate(gathering.circuits.items()):
-        was = ', '.join(f'{b.name} {n}' for b, n in dict.fromkeys(users))
-        out.append(f'| {i + 1} | {link} | {description[:16]} | {was} |')
+        if conditionals:
+            out += [f'{len(gathering.conditionals)} of {gathering.target.conditionals} conditionals and '
+                    f'{len(gathering.circuits)} of {gathering.target.circuits} received track circuits are used, on a '
+                    f'{"Signal" if masts else "Logic"} node with a {gathering.target.chip} KB chip.', '']
+        if masts:
+            out += [f'{len(gathering.heads)} of {gathering.target.heads} signal heads, in {len(gathering.mast_heads())} '
+                    f'masts, and {len(gathering.lamp_heads)} of {gathering.target.lamp_heads} lamp heads are used, on '
+                    f'{len(gathering.strings)} pixel string{"s" * (len(gathering.strings) != 1)}.', '']
+    if conditionals:
+        out += ['## Conditionals', '', '| Here | From | Its number | Description |', '|---|---|---|---|']
+        for i, (backup, n, s) in enumerate(gathering.conditionals):
+            out.append(f'| {i + 1} | {backup.name} | {n} | {s["Description"]} |')
+        out += ['', '## Track circuits received', '', '| Here | Link | Description | Was |', '|---|---|---|---|']
+        for i, (link, (description, users)) in enumerate(gathering.circuits.items()):
+            was = ', '.join(f'{b.name} {n}' for b, n in dict.fromkeys(users))
+            out.append(f'| {i + 1} | {link} | {description[:16]} | {was} |')
+        out.append('')
+    if masts:
+        out += ['## Pixel strings', '', 'Restoring the file makes these lines pixel strings of WS2811 driver boards '
+                '(RGB order), as a Signal LCC-32H drives. Wire each 32H\'s string to its line, in the same order.', '',
+                '| Line | From |', '|---|---|']
+        out += [f'| {line + 1} | {backup.name} |' for line, backup in enumerate(gathering.strings)]
+        out += ['', '## Signal heads', '', '| Here | From | Its head | Description | Signal Processing | Pixel |',
+                '|---|---|---|---|---|---|']
+        how = {ENABLED: 'Enabled', LINKED: 'Linked to Previous'}
+        for t, (backup, h, v) in enumerate(gathering.heads):
+            out.append(f'| {t + 1} | {backup.name} | {h + 1} | {v["Signal Description"]} | {how[v["Signal Processing"]]} | '
+                       f'line {v["Line"]}, {v["Position"]} |')
+        if gathering.lamp_heads:
+            out += ['', '## Lamp heads', '', '| Here | From | Its lamp head | Lamps under individual control | Pixel |',
+                    '|---|---|---|---|---|']
+            for t, (backup, n, v) in enumerate(gathering.lamp_heads):
+                lamps = ', '.join(str(i + 1) for i in range(LAMPS) if v[f'Appearance({i}).Lamp Assignment'] == INDIVIDUAL)
+                out.append(f'| {t + 1} | {backup.name} | {n + 1} | {lamps} | line {v["Line"]}, {v["Position"]} |')
+        out.append('')
     if gathering.notes:
-        out += ['', '## Notes', ''] + ['- ' + note for note in gathering.notes]
+        out += ['## Notes', ''] + ['- ' + note for note in gathering.notes] + ['']
+    consumed, produced = gathering.lists()
+    out += ['## Event lists', '',
+            f'The node lists {min(len(consumed), LISTED)} consumed and {min(len(produced), LISTED)} produced events from '
+            f'these settings, of {LISTED} each. The lines that this file doesn\'t set are taken to be unused.', '']
+    for kind, events in (('consumed', consumed), ('produced', produced)):
+        if len(events) > LISTED:
+            out += [f'{len(events) - LISTED} {kind} events don\'t fit, and aren\'t listed. They still work, but the '
+                    'node doesn\'t announce them, and doesn\'t answer when another node asks about them:', '']
+            out += [f'- {event}, {what}' for event, what in events[LISTED:]] + ['']
+
     skip = {(b, f'Conditionals.Logic({n - 1})') for b, moved in gathering.moved.items() for n in moved}
-    found = where_used(backups, skip)
+    moving = [(b, HEAD % h) for b, h, _ in gathering.heads] + [(b, LAMP_HEAD % n) for b, n, _ in gathering.lamp_heads]
+    found = where_used(backups, skip, moving)
     sent, watched = {}, {}
     def by(numbers):
         return ', '.join(f'conditional {i} here ({gathering.conditionals[i - 1][0].name} {gathering.conditionals[i - 1][1]})'
@@ -357,32 +601,54 @@ def report(gathering, backups, skipped, problems):
                     event = s[f'Variable {which}.Event to set {e}']
                     if event != BLANK:
                         watched.setdefault(event, []).append(i + 1)
-    lonely_sent = [e for e in sent if e not in found and e not in watched]
-    lonely_watched = [e for e in watched if e not in found and e not in sent]
-    out += ['', '## Events to check', '',
-            'Events that the moved conditionals send and no other setting in these backups uses. Something not '
-            'backed up here, such as JMRI, may use them:', '']
-    out += [f'- {e}, sent by {by(sent[e])}' for e in lonely_sent] or ['- none']
-    out += ['', 'Events that the moved conditionals watch and no other setting in these backups uses. Something '
-            'not backed up here, such as JMRI, may send them:', '']
-    out += [f'- {e}, watched by {by(watched[e])}' for e in lonely_watched] or ['- none']
+    mast_consumed = {event for event, what in consumed if ', Set Aspect' in what or ', Lamp O' in what}
+    mast_produced = {event for event, what in produced if what.startswith('head ')}
+    out += ['## Events to check', '']
+    if conditionals:
+        lonely_sent = [e for e in sent if e not in found and e not in watched and e not in mast_consumed]
+        lonely_watched = [e for e in watched if e not in found and e not in sent and e not in mast_produced]
+        out += ['Events that the moved conditionals send and no other setting in these backups uses. Something not '
+                'backed up here, such as JMRI, may use them:', '']
+        out += [f'- {e}, sent by {by(sent[e])}' for e in lonely_sent] or ['- none']
+        out += ['', 'Events that the moved conditionals watch and no other setting in these backups uses. Something '
+                'not backed up here, such as JMRI, may send them:', '']
+        out += [f'- {e}, watched by {by(watched[e])}' for e in lonely_watched] or ['- none']
+        out.append('')
+    if masts:
+        lonely = [(event, what) for event, what in consumed if event in mast_consumed and event not in found
+                  and event not in sent and event not in mast_produced]
+        out += ['Events that the moved masts and lamps act on and no other setting in these backups sends. Something '
+                'not backed up here, such as JMRI, may send them:', '']
+        out += [f'- {event}, {what}' for event, what in lonely] or ['- none']
+        speeds = list(dict.fromkeys(what for event, what in produced if what.endswith('track speed')
+                                    and event not in found and event not in gathering.circuits))
+        out += ['', 'Masts whose track speeds no track circuit in these backups watches:', '']
+        out += [f'- {what[:-len(", track speed")]}' for what in speeds] or ['- none']
+        aspects = [event for event, what in produced if what.endswith(('Aspect is Set', 'Aspect Cleared'))]
+        unused = [event for event in aspects if event not in found and event not in watched]
+        out += ['', f'{len(unused)} of the masts\' {len(aspects)} Aspect is Set and Aspect Cleared events are used by no '
+                'other setting in these backups. Leaving one blank takes it off the list.', '']
     if skipped:
-        out += ['', '## Backups with no conditionals read', ''] + [f'- {name}: {why}' for name, why in skipped]
-    return '\n'.join(out) + '\n'
+        out += ['## Backups with nothing moved', ''] + [f'- {name}: {why}' for name, why in skipped]
+    return '\n'.join(out).rstrip('\n') + '\n'
 
 
-def gather(paths, folder, chip=32, also=()):
-    """Returns the list of files written, or raises Stop. chip: the Logic node's, in KB. also: backups only read,
-    for the report."""
+def gather(paths, folder, chip=32, also=(), masts=''):
+    """Returns (the files written, warnings to show), or raises Stop. chip: the node's, in KB. also: backups only
+    read, for the report. masts (Signal): '' for the conditionals, 'with' for the 32Hs' masts too, 'only' for only
+    the masts."""
     target = Target(chip)
     chosen = list(dict.fromkeys(os.path.abspath(p) for p in paths))
     backups = [Backup(p) for p in chosen]
     others = [Backup(p) for p in dict.fromkeys(os.path.abspath(p) for p in also) if p not in chosen]
-    gathering = Gathering(target)
+    gathering = Gathering(target, masts)
     skipped = []
     for backup in backups:
-        if not backup.has_conditionals():
-            skipped.append((backup.name, 'no conditionals of a kind this tool reads'))
+        with_masts = bool(masts) and backup.kind == 'Signal LCC-32H'
+        with_conditionals = masts != 'only' and backup.has_conditionals()
+        if not with_masts and not with_conditionals:
+            skipped.append((backup.name, 'no masts of a Signal LCC-32H' if masts == 'only'
+                            else 'no conditionals of a kind this tool reads'))
             continue
         if backup.kind is None:
             raise Stop(f'{backup.file}: it has conditionals, but isn\'t a Tower LCC or a Signal LCC-32H as this tool '
@@ -394,9 +660,12 @@ def gather(paths, folder, chip=32, also=()):
             gathering.notes.append(f'{backup.name}: its software version isn\'t in the file name, so it was taken to be '
                                    + KINDS[backup.kind]['versions'][0] + '.')
         before = len(gathering.conditionals)
-        gathering.add(backup)
-        if len(gathering.conditionals) == before:
-            skipped.append((backup.name, 'all its conditionals are blocked'))
+        if with_conditionals:
+            gathering.add(backup)
+        moved_masts = with_masts and gathering.add_masts(backup)
+        if len(gathering.conditionals) == before and not moved_masts:
+            skipped.append((backup.name, 'it has no masts and no lamps under individual control' if masts == 'only'
+                            else 'all its conditionals are blocked' + (', and it has no masts' if with_masts else '')))
     problems = gathering.check()
     os.makedirs(folder, exist_ok=True)
     written = []
@@ -411,11 +680,13 @@ def gather(paths, folder, chip=32, also=()):
     if problems:
         raise Stop(' '.join(filter(None, ['they don\'t fit: ' + '; '.join(problems) + '. See ' + written[0] + '.',
                                           gathering.bigger_chip()])))
-    write('logic_node_restore.txt', '\n'.join(gathering.restore_lines()) + '\n')
-    for backup, moved in gathering.moved.items():
+    write('signal_node_restore.txt' if masts else 'logic_node_restore.txt', '\n'.join(gathering.restore_lines()) + '\n')
+    for backup in dict.fromkeys(list(gathering.moved) + gathering.strings):
         name = re.sub(r'[^A-Za-z0-9._-]+', '_', backup.name).strip('_')
-        write(f'block.{backup.node_id}.{name}.txt', '\n'.join(gathering.block_lines(moved)) + '\n')
-    return written
+        write(f'block.{backup.node_id}.{name}.txt', '\n'.join(gathering.block_lines(backup)) + '\n')
+    warnings = [f'{len(events) - LISTED} {kind} events don\'t fit the node\'s list of {LISTED}: see {written[0]}'
+                for kind, events in zip(('consumed', 'produced'), gathering.lists()) if len(events) > LISTED]
+    return written, warnings
 
 
 def main():
@@ -423,17 +694,25 @@ def main():
     parser.add_argument('backups', nargs='+', help='JMRI backup files to convert')
     parser.add_argument('--also', nargs='+', default=[], help='JMRI backup files only read, to check events against')
     parser.add_argument('--chip', type=int, choices=sorted(CDI_FOR), default=32,
-                        help='the Logic node\'s settings chip in KB: 32 (64 conditionals, 8 track circuits received) '
+                        help='the node\'s settings chip in KB: 32 (64 conditionals, 8 track circuits received) '
                              'or 64 (128 and 64). Default 32')
+    which = parser.add_mutually_exclusive_group()
+    which.add_argument('--masts', action='store_const', const='with', dest='masts', default='',
+                       help='also move the masts and individual lamps of the Signal LCC-32H nodes among the backups')
+    which.add_argument('--masts-only', action='store_const', const='only', dest='masts',
+                       help='move only the masts and individual lamps, and leave the conditionals as they are')
     parser.add_argument('-o', '--output', help='folder for the files written (default: "converted" next to the first backup)')
     args = parser.parse_args()
     folder = args.output or os.path.join(os.path.dirname(os.path.abspath(args.backups[0])), 'converted')
     try:
-        for path in gather(args.backups, folder, chip=args.chip, also=args.also):
-            print('wrote', path)
+        written, warnings = gather(args.backups, folder, chip=args.chip, also=args.also, masts=args.masts)
     except Stop as stop:
         print('Not converted:', stop)
         return 1
+    for path in written:
+        print('wrote', path)
+    for warning in warnings:
+        print('Note:', warning)
     return 0
 
 

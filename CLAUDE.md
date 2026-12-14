@@ -45,7 +45,7 @@ signals are plain C without Arduino or LCC includes, so that they run in PC test
 | [LCC_RPiPico_Signal.ino](LCC_RPiPico_Signal.ino) | Boot, console, `loop()` |
 | [src/pico/rpi_pico_drivers.cpp](src/pico/rpi_pico_drivers.cpp) | As on the other nodes, plus whole-page writes and the chip size check |
 | [test/test_firmware.cpp](test/test_firmware.cpp) | Includes the `.ino` and runs `setup()` and `loop()` on a simulated board, bus and pins |
-| [tools/gather_conditionals.py](tools/gather_conditionals.py) | Gathers Tower LCC and Signal LCC-32H conditionals from JMRI backups into one file to restore here. Tests: `test/test_gather_conditionals.py` |
+| [tools/gather_conditionals.py](tools/gather_conditionals.py) | Gathers Tower LCC and Signal LCC-32H conditionals from JMRI backups into one file to restore here; with `--masts` or `--masts-only`, the 32Hs' masts too (signal_node_spec.md 9). Tests: `test/test_gather_conditionals.py` |
 
 ### Key Data Flow
 1. Event on the bus → `Callbacks_on_pc_event_report()` → the engine's queue → `LogicNode_run()` from `loop()` →
