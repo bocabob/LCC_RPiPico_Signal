@@ -216,12 +216,12 @@ def test_stops():
         os.remove(renamed)
 
         towers = many_towers(folder, 3)
-        check('too many', run(folder, towers)[1].startswith('they don\'t fit: 96 conditionals, and this node has 64; '
-                                                            '24 track circuits to receive, and this node has 8'), True)
+        check('too many', run(folder, towers)[1].startswith('they don\'t fit: 96 conditionals, and this node has 64. '), True)
         check('nothing to restore', os.path.exists(os.path.join(folder, 'out', 'logic_node_restore.txt')), False)
         check('one fits', run(folder, towers[:1])[1], None)
-        check('two have too many circuits', run(folder, towers[:2])[1],
-              f'they don\'t fit: 16 track circuits to receive, and this node has 8. See {os.path.join(folder, "out", "report.md")}. '
+        check('two fit: 64 conditionals, 16 track circuits', run(folder, towers[:2])[1], None)
+        check('five of 8 have too many circuits', run(folder, many_towers(folder, 5, per=8, first=0x11))[1],
+              f'they don\'t fit: 40 track circuits to receive, and this node has 32. See {os.path.join(folder, "out", "report.md")}. '
               'They fit a Logic node with a 64 KB chip: run this again with --chip 64.')
         with open(os.path.join(folder, 'out', 'report.md'), encoding='utf-8') as f:
             check('the report says so too', 'run this again with --chip 64' in f.read(), True)
@@ -245,12 +245,12 @@ def test_stops():
         check('conditionals of an unknown kind', 'isn\'t a Tower LCC or a Signal LCC-32H' in run(folder, [strange])[1], True)
 
 
-def many_towers(folder, count):
-    """Tower LCCs with 32 conditionals each, every one watching one of the node's 8 track circuits."""
+def many_towers(folder, count, per=32, first=1):
+    """Tower LCCs with per conditionals each, every one watching one of the node's 8 track circuits."""
     return [backup(folder, 'tower', f'02.01.57.00.03.{n:02X}', f'T{n}',
-                   {i + 1: {'Function': 3, 'Logic Operation': 7, 'Variable #1.Source': i % 8 + 1} for i in range(32)},
+                   {i + 1: {'Function': 3, 'Logic Operation': 7, 'Variable #1.Source': i % 8 + 1} for i in range(per)},
                    {c + 1: ('', event(f'02.01.57.11.00.{n:02X}', 0x100 + 8 * c)) for c in range(8)})
-            for n in range(1, count + 1)]
+            for n in range(first, first + count)]
 
 
 def test_64kb():
@@ -411,6 +411,63 @@ def test_mast_limits():
         check('says so', '- Dark: it has no masts and no lamps under individual control' in report_text(folder), True)
 
 
+def test_masts_of():
+    with tempfile.TemporaryDirectory() as folder:
+        def sends(*events, function=2, description=''):
+            s = {'Function': function, 'Logic Operation': 7, 'Description': description}
+            for a, e in enumerate(events):
+                s.update({f'Action({a}).Condition': 1, f'Action({a}).Action Event': e})
+            return s
+        n_stop, n_clear = event(SIGNAL, 0x1000), event(SIGNAL, 0x1006)        # North head 1, rules 1 and 3
+        s_stop = event(OTHER, 0x1000)                                          # South head 1, rule 1
+        lamp_on = event(SIGNAL, 0x2000)                                        # North lamp head 1, lamp 1
+        north = backup(folder, '32h', SIGNAL, 'North 32H', {1: sends(n_clear, description='own')},
+                       heads={1: dict(rules((1, 22, 30), (0, 5, 7)), **{'Signal Processing': 1})},
+                       lamp_heads={1: {'Appearance(0).Lamp Assignment': 1}})
+        south = backup(folder, '32h', OTHER, 'South 32H',
+                       {1: sends(s_stop, description='south'), 2: sends(n_stop, description='for north')},
+                       heads={1: dict(rules((1,), (0,)), **{'Signal Processing': 1})})
+        tower = backup(folder, 'tower', TOWER, 'Island Turnouts', {
+            1: sends(function=1, description='A'), 2: sends(n_stop, function=3),             # a group of two
+            3: sends(s_stop, function=3, description='B'),
+            4: sends(event(TOWER, 0x50), function=3, description='C'),
+            5: sends(n_stop, s_stop, function=3, description='D'),
+            6: sends(lamp_on, function=3, description='E'),
+            7: {'Function': 0}, 8: sends(n_clear, function=1, description='F'),           # a group without Last
+        })
+        blocked = backup(folder, 'tower', '02.01.57.00.03.08', 'Quiet', {})
+        out = os.path.join(folder, 'out')
+        shutil.rmtree(out, ignore_errors=True)
+        g.gather([tower, south, blocked], out, masts_of=[north])
+        restore = read(os.path.join(out, 'signal_node_restore.txt'))
+        check('--masts-of: the groups that set its masts', [restore[C % i + 'Description'] for i in range(6)],
+              ['A', '', 'E', 'F', 'for north', 'own'])
+        check('a group keeps its Group', (restore[C % 0 + 'Group Function'], restore[C % 1 + 'Group Function']), ('1', '2'))
+        check('the last group gets its Last', restore[C % 3 + 'Group Function'], '2')
+        check('the rest are blocked', restore[C % 6 + 'Group Function'], '0')
+        check('only that 32H\'s masts', (restore[H % 0 + 'Link Address'], restore[H % 1 + 'Signal Processing'],
+                                         restore['Lines.Lines(0).Description']), (event(SIGNAL, 0x1030), '0', 'North 32H'))
+        check('the Tower\'s block file', read(os.path.join(out, f'block.{TOWER}.Island_Turnouts.txt')),
+              {f'Conditionals.Logic({n}).Function': '0' for n in (0, 1, 5, 7)})
+        check('the other 32H\'s: its conditional, not its masts', read(os.path.join(out, f'block.{OTHER}.South_32H.txt')),
+              {'Conditionals.Logic(1).Function': '0'})
+        check('the 32H\'s own: both', read(os.path.join(out, f'block.{SIGNAL}.North_32H.txt')),
+              {'Conditionals.Logic(0).Function': '0', H % 0 + 'Signal Processing': '0', LH % 0 + 'Appearance(0).Lamp Assignment': '0'})
+        text = report_text(folder)
+        check('the report names the masts', 'The conditionals are the groups that set the masts and lamps of North 32H.' in text, True)
+        check('another 32H\'s masts', '| Island Turnouts | 3 | B | it sets masts on South 32H |' in text, True)
+        check('no masts', '| Island Turnouts | 4 | C | it sets none of these masts |' in text, True)
+        check('both', '| Island Turnouts | 5 | D | it sets masts here and on South 32H |' in text, True)
+        check('the other 32H\'s own', '| South 32H | 1 | south | it sets masts on South 32H |' in text, True)
+        check('a node with all blocked', '- Quiet: all its conditionals are blocked' in text, True)
+        try:
+            g.gather([north], out, masts_of=[tower])
+            stopped = None
+        except g.Stop as stop:
+            stopped = str(stop)
+        check('--masts-of takes only 32Hs', stopped is not None and stopped.endswith('--masts-of takes backups of Signal LCC-32H nodes'), True)
+
+
 def test_names():
     """The names JMRI gives settings, on a CDI with every case."""
     with tempfile.TemporaryDirectory() as folder:
@@ -431,6 +488,7 @@ def main():
     test_stops()
     test_masts()
     test_mast_limits()
+    test_masts_of()
     test_names()
     print(f'{checks} checks, {failures} failed.')
     return int(failures != 0)

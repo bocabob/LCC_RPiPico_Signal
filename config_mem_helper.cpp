@@ -34,11 +34,7 @@ _STARTS(waitSeconds, CDI_LOGIC_SETTINGS_WAIT_FOR_ANSWERS_ADDR);
 _STARTS(clock, CDI_LOGIC_SETTINGS_CLOCK_ADDR);
 _ENDS(spare1, CDI_LOGIC_SETTINGS_END);
 _STARTS(circuitReceived, CDI_TRACK_CIRCUITS_RECEIVED_ADDR);
-#if LOGIC_NODE_CIRCUITS == 8
-_ENDS(circuitSent, CDI_TRACK_CIRCUITS_RECEIVED_END);
-#else
 _ENDS(signal, CDI_TRACK_CIRCUITS_RECEIVED_END);
-#endif
 _STARTS(circuitSent, CDI_TRACK_CIRCUITS_SENT_ADDR);
 _ENDS(clockTime, CDI_TRACK_CIRCUITS_SENT_END);
 _STARTS(clockTime, CDI_CLOCK_TIMES_ADDR);
@@ -48,11 +44,7 @@ _STARTS(line, CDI_LINES_ADDR);
 _STARTS(line[0].onEvent, CDI_LINES_ADDR + 24);
 _ENDS(spare2, CDI_LINES_END);
 _STARTS(conditional, CDI_CONDITIONALS_ADDR);
-#if LOGIC_NODE_CIRCUITS == 8
-_ENDS(signal, CDI_CONDITIONALS_END);
-#else
 _ENDS(circuitReceived, CDI_CONDITIONALS_END);
-#endif
 // Signal (signal_node_spec.md 7.1).
 _STARTS(signal.head, CDI_RULE_TO_ASPECT_ADDR);
 _STARTS(signal.head[0].rule, CDI_RULE_TO_ASPECT_ADDR + 48);
@@ -72,7 +64,8 @@ static_assert(LOGIC_STATUS_ADDRESS == CDI_LIVE_STATUS_ADDR && LOGIC_STATUS_ADDRE
 // On the chip: the settings, the saved states, then the protected region.
 static_assert(sizeof(config_mem_t) <= LOGIC_RECORDS_ADDRESS && LOGIC_RECORDS_ADDRESS + LOGIC_RECORDS * LOGIC_RECORD_BYTES <= CONFIG_MEM_SIZE,
               "the saved states lie between the settings and the protected region");
-static_assert(LOGIC_RECORDS_ADDRESS % LOGIC_RECORD_BYTES == 0, "each saved record has pages of its own");
+static_assert(LOGIC_RECORDS_ADDRESS % LOGIC_PAGE_BYTES == 0 && LOGIC_RECORD_BYTES % LOGIC_PAGE_BYTES == 0,
+              "each saved record has pages of its own");
 
 config_mem_t ConfigMemHelper_config_data;
 bool ConfigMemHelper_chip_usable = false;

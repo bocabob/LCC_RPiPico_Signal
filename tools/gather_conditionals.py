@@ -2,15 +2,16 @@
 gather_conditionals.py -- gathers the conditionals of RR-CirKits nodes into one file to restore onto this node, and
 with --masts, the masts of Signal LCC-32H nodes too.
 
-    py -3 tools/gather_conditionals.py BACKUP... [--also BACKUP...] [--chip 64] [--masts | --masts-only] [-o FOLDER]
+    py -3 tools/gather_conditionals.py BACKUP... [--also BACKUP...] [--chip 64] [--masts | --masts-only | --masts-of 32H...]
+                                       [-o FOLDER]
 
 Each BACKUP is a file saved with "Backup..." in a node's configuration window in JMRI. The nodes it converts:
 
     Tower LCC        software rev-C7e1
     Signal LCC-32H   software rev-C1c
 
---chip 64 is for a Logic node built for a 64 KB settings chip: 128 conditionals and 64 received track circuits,
-rather than 64 and 8. Backups of other nodes, and those after --also, are only read: the report says which nodes use the events that
+--chip 64 is for a node built for a 64 KB settings chip: 128 conditionals and 64 received track circuits,
+rather than 64 and 32 (a Logic node's 32 KB build has 8). Backups of other nodes, and those after --also, are only read: the report says which nodes use the events that
 the moved conditionals send and watch. A file given twice counts once. It writes, in FOLDER (by default "converted", next to the first backup):
 
     logic_node_restore.txt   restore it onto this node with "Restore..." in JMRI, then press "Save Changes".
@@ -35,6 +36,12 @@ own, line 1 for the first 32H, then 2, 3 and 4, and the restore file makes those
 32H drives). Each value is checked against CDI.xml, whose numbers are the 32H's; a text longer than this node's is cut,
 with a note. The block files also set the moved heads Disabled and the moved lamps In Use by Signal Head. The report
 counts the events the node will list, as the firmware lists them, and names those that don't fit in 255.
+
+Signal: --masts-of 32H... moves the masts of those 32Hs, as --masts does, and of the conditionals in BACKUP and in
+those 32Hs only the groups that set them: a group is taken whole when one of its actions sends a Set Aspect, Lamp On
+or Lamp Off event of the masts and lamps that move, and none sends one of another 32H's in the backups. The other
+groups stay where they are, unblocked, and the report lists them with the reason. So each 32H's masts can go to a
+Signal node of their own with the conditionals that set them, from one command each.
 
 The settings' names in the restore file are made from CDI.xml the way JMRI makes them. That was checked against
 JMRI backups of three other nodes of this family, whose CDI.xml files were at hand.
@@ -235,6 +242,9 @@ class Gathering:
         self.heads = []             # Signal: (backup, its head counted from 0, {setting after HEAD: value})
         self.lamp_heads = []        # Signal: (backup, its lamp head counted from 0, {setting after LAMP_HEAD: value})
         self.strings = []           # Signal: the 32Hs, one for each pixel string, line 1 first
+        self.pick = None            # Signal, --masts-of: the moved masts' and lamps' events, which choose the groups
+        self.elsewhere = {}         # Signal, --masts-of: the other 32Hs' such events -> the 32H's name
+        self.left_out = []          # Signal, --masts-of: (backup, its numbers from 1, description, why)
 
     def circuit_for(self, backup, number, prefix, describe):
         link = backup.event(prefix % (number - 1) + 'Link Address')
@@ -246,14 +256,45 @@ class Gathering:
         self.circuits[link][1].append((backup, number))
         return list(self.circuits).index(link) + 1
 
+    def picked(self, backup):
+        """Signal, --masts-of: the numbers, from 0, of the conditionals in groups that set the moved masts and lamps
+        and no other 32H's. The other groups go in left_out."""
+        kind = KINDS[backup.kind]
+        groups, group = [], []
+        for n in range(CONDITIONALS):
+            function = kind['function'][backup.number(f'Conditionals.Logic({n}).Function', kind['function'], 'a Function')]
+            if function == BLOCKED:
+                continue
+            group.append(n)
+            if function == LAST:
+                groups.append(group)
+                group = []
+        if group:
+            groups.append(group)
+        chosen = set()
+        for group in groups:
+            sent = {backup.event(f'Conditionals.Logic({n}).Action({a}).Action Event') for n in group for a in range(4)
+                    if backup.number(f'Conditionals.Logic({n}).Action({a}).Condition', range(7), 'an action Condition')}
+            here = sent & self.pick
+            there = sorted({self.elsewhere[e] for e in sent if e in self.elsewhere})
+            if here and not there:
+                chosen.update(group)
+                continue
+            why = (f'it sets masts here and on {", ".join(there)}' if here else
+                   f'it sets masts on {", ".join(there)}' if there else 'it sets none of these masts')
+            self.left_out.append((backup, [n + 1 for n in group],
+                                  backup.get(f'Conditionals.Logic({group[0]}).Description'), why))
+        return chosen
+
     def add(self, backup):
         kind = KINDS[backup.kind]
         prefix, describe, circuits = kind['circuits']
+        chosen = self.picked(backup) if self.pick is not None else None
         moved = []
         for n in range(CONDITIONALS):
             p = f'Conditionals.Logic({n}).'
             function = kind['function'][backup.number(p + 'Function', kind['function'], 'a Function')]
-            if function == BLOCKED:
+            if function == BLOCKED or (chosen is not None and n not in chosen):
                 continue
             here = f'{backup.name}, conditional {n + 1}'
             operation = LOGIC_OPERATION[backup.number(p + 'Logic Operation', LOGIC_OPERATION, 'a Logic Operation')]
@@ -495,6 +536,22 @@ class Gathering:
         return out
 
 
+def mast_events(backup):
+    """Signal: the events that set a 32H's masts and lamps: its Enabled heads' used rules' Set Aspect, and its
+    individual lamps' Lamp On and Lamp Off, as add_masts() and lists() take them."""
+    events, v = set(), backup.values
+    for h in range(32):
+        if v.get(HEAD % h + 'Signal Processing', '').strip() == str(ENABLED):
+            events |= {v[HEAD % h + f'Rule({r}).Set Aspect'].strip().upper() for r in range(RULES)
+                       if v.get(HEAD % h + f'Rule({r}).Rule Name', '0').strip() != '0'}
+    for n in range(32):
+        for i in range(LAMPS):
+            a = LAMP_HEAD % n + f'Appearance({i}).'
+            if v.get(a + 'Lamp Assignment', '').strip() == str(INDIVIDUAL):
+                events |= {v[a + 'Lamp On'].strip().upper(), v[a + 'Lamp Off'].strip().upper()}
+    return events - {BLANK}
+
+
 def speed_event(link, speed):
     """A track circuit's event for a speed: its Link Address plus the speed."""
     value = int(link.replace('.', ''), 16) + speed
@@ -545,10 +602,23 @@ def report(gathering, backups, skipped, problems):
             out += [f'{len(gathering.heads)} of {gathering.target.heads} signal heads, in {len(gathering.mast_heads())} '
                     f'masts, and {len(gathering.lamp_heads)} of {gathering.target.lamp_heads} lamp heads are used, on '
                     f'{len(gathering.strings)} pixel string{"s" * (len(gathering.strings) != 1)}.', '']
+    if gathering.pick is not None and not problems:
+        out += ['The conditionals are the groups that set the masts and lamps of '
+                + ', '.join(b.name for b in gathering.strings) + '.', '']
     if conditionals:
         out += ['## Conditionals', '', '| Here | From | Its number | Description |', '|---|---|---|---|']
         for i, (backup, n, s) in enumerate(gathering.conditionals):
             out.append(f'| {i + 1} | {backup.name} | {n} | {s["Description"]} |')
+        if gathering.pick is not None:
+            out += ['', '## Conditionals left out', '',
+                    'Groups that set none of these masts, or also set another 32H\'s, stay where they are and are not '
+                    'blocked:', '']
+            if gathering.left_out:
+                out += ['| From | Its numbers | Description of the first | Why |', '|---|---|---|---|']
+                out += [f'| {b.name} | {numbers[0]}' + (f'-{numbers[-1]}' if len(numbers) > 1 else '') + f' | {d} | {why} |'
+                        for b, numbers, d, why in gathering.left_out]
+            else:
+                out.append('- none')
         out += ['', '## Track circuits received', '', '| Here | Link | Description | Was |', '|---|---|---|---|']
         for i, (link, (description, users)) in enumerate(gathering.circuits.items()):
             was = ', '.join(f'{b.name} {n}' for b, n in dict.fromkeys(users))
@@ -633,38 +703,67 @@ def report(gathering, backups, skipped, problems):
     return '\n'.join(out).rstrip('\n') + '\n'
 
 
-def gather(paths, folder, chip=32, also=(), masts=''):
+def gather(paths, folder, chip=32, also=(), masts='', masts_of=()):
     """Returns (the files written, warnings to show), or raises Stop. chip: the node's, in KB. also: backups only
     read, for the report. masts (Signal): '' for the conditionals, 'with' for the 32Hs' masts too, 'only' for only
-    the masts."""
+    the masts. masts_of (Signal): 32H backups whose masts move, with only the conditionals that set them."""
     target = Target(chip)
-    chosen = list(dict.fromkeys(os.path.abspath(p) for p in paths))
+    mast_files = list(dict.fromkeys(os.path.abspath(p) for p in masts_of))
+    chosen = list(dict.fromkeys([os.path.abspath(p) for p in paths] + mast_files))
     backups = [Backup(p) for p in chosen]
     others = [Backup(p) for p in dict.fromkeys(os.path.abspath(p) for p in also) if p not in chosen]
-    gathering = Gathering(target, masts)
+    gathering = Gathering(target, 'with' if mast_files else masts)
     skipped = []
-    for backup in backups:
-        with_masts = bool(masts) and backup.kind == 'Signal LCC-32H'
-        with_conditionals = masts != 'only' and backup.has_conditionals()
-        if not with_masts and not with_conditionals:
-            skipped.append((backup.name, 'no masts of a Signal LCC-32H' if masts == 'only'
-                            else 'no conditionals of a kind this tool reads'))
-            continue
-        if backup.kind is None:
-            raise Stop(f'{backup.file}: it has conditionals, but isn\'t a Tower LCC or a Signal LCC-32H as this tool '
-                       'knows them')
+    checked = set()
+
+    def check_version(backup):
+        if backup.path in checked:
+            return
+        checked.add(backup.path)
         if backup.version and backup.version not in KINDS[backup.kind]['versions']:
             raise Stop(f'{backup.file}: a {backup.kind} with software {backup.version}. This tool knows only '
                        + ', '.join(KINDS[backup.kind]['versions']) + ', whose numbers may differ')
         if backup.version is None:
             gathering.notes.append(f'{backup.name}: its software version isn\'t in the file name, so it was taken to be '
                                    + KINDS[backup.kind]['versions'][0] + '.')
+
+    moved_masts = set()
+    if mast_files:                      # Signal: the masts first, as their events choose the conditionals
+        for backup in backups:
+            if backup.path not in mast_files:
+                continue
+            if backup.kind != 'Signal LCC-32H':
+                raise Stop(f'{backup.file}: --masts-of takes backups of Signal LCC-32H nodes')
+            check_version(backup)
+            if gathering.add_masts(backup):
+                moved_masts.add(backup.path)
+        gathering.pick = set().union(*(mast_events(b) for b in backups if b.path in moved_masts))
+        for b in backups + others:
+            if b.kind == 'Signal LCC-32H' and b.path not in mast_files:
+                for event in mast_events(b):
+                    gathering.elsewhere.setdefault(event, b.name)
+    for backup in backups:
+        with_masts = bool(masts) and not mast_files and backup.kind == 'Signal LCC-32H'
+        with_conditionals = masts != 'only' and backup.has_conditionals()
+        if not with_masts and not with_conditionals:
+            if backup.path not in moved_masts:
+                skipped.append((backup.name, 'no masts of a Signal LCC-32H' if masts == 'only' else
+                                'it has no masts and no lamps under individual control' if backup.path in mast_files
+                                else 'no conditionals of a kind this tool reads'))
+            continue
+        if backup.kind is None:
+            raise Stop(f'{backup.file}: it has conditionals, but isn\'t a Tower LCC or a Signal LCC-32H as this tool '
+                       'knows them')
+        check_version(backup)
         before = len(gathering.conditionals)
         if with_conditionals:
             gathering.add(backup)
-        moved_masts = with_masts and gathering.add_masts(backup)
-        if len(gathering.conditionals) == before and not moved_masts:
+        if with_masts and gathering.add_masts(backup):
+            moved_masts.add(backup.path)
+        if len(gathering.conditionals) == before and backup.path not in moved_masts:
             skipped.append((backup.name, 'it has no masts and no lamps under individual control' if masts == 'only'
+                            else 'none of its conditionals set these masts'
+                            if gathering.pick is not None and any(b is backup for b, _, _, _ in gathering.left_out)
                             else 'all its conditionals are blocked' + (', and it has no masts' if with_masts else '')))
     problems = gathering.check()
     os.makedirs(folder, exist_ok=True)
@@ -680,7 +779,8 @@ def gather(paths, folder, chip=32, also=(), masts=''):
     if problems:
         raise Stop(' '.join(filter(None, ['they don\'t fit: ' + '; '.join(problems) + '. See ' + written[0] + '.',
                                           gathering.bigger_chip()])))
-    write('signal_node_restore.txt' if masts else 'logic_node_restore.txt', '\n'.join(gathering.restore_lines()) + '\n')
+    write('signal_node_restore.txt' if gathering.masts else 'logic_node_restore.txt',
+          '\n'.join(gathering.restore_lines()) + '\n')
     for backup in dict.fromkeys(list(gathering.moved) + gathering.strings):
         name = re.sub(r'[^A-Za-z0-9._-]+', '_', backup.name).strip('_')
         write(f'block.{backup.node_id}.{name}.txt', '\n'.join(gathering.block_lines(backup)) + '\n')
@@ -694,18 +794,21 @@ def main():
     parser.add_argument('backups', nargs='+', help='JMRI backup files to convert')
     parser.add_argument('--also', nargs='+', default=[], help='JMRI backup files only read, to check events against')
     parser.add_argument('--chip', type=int, choices=sorted(CDI_FOR), default=32,
-                        help='the node\'s settings chip in KB: 32 (64 conditionals, 8 track circuits received) '
+                        help='the node\'s settings chip in KB: 32 (64 conditionals, 32 track circuits received) '
                              'or 64 (128 and 64). Default 32')
     which = parser.add_mutually_exclusive_group()
     which.add_argument('--masts', action='store_const', const='with', dest='masts', default='',
                        help='also move the masts and individual lamps of the Signal LCC-32H nodes among the backups')
     which.add_argument('--masts-only', action='store_const', const='only', dest='masts',
                        help='move only the masts and individual lamps, and leave the conditionals as they are')
+    which.add_argument('--masts-of', nargs='+', default=[], metavar='32H',
+                       help='move the masts of these Signal LCC-32H backups, and only the conditional groups that set them')
     parser.add_argument('-o', '--output', help='folder for the files written (default: "converted" next to the first backup)')
     args = parser.parse_args()
     folder = args.output or os.path.join(os.path.dirname(os.path.abspath(args.backups[0])), 'converted')
     try:
-        written, warnings = gather(args.backups, folder, chip=args.chip, also=args.also, masts=args.masts)
+        written, warnings = gather(args.backups, folder, chip=args.chip, also=args.also, masts=args.masts,
+                                   masts_of=args.masts_of)
     except Stop as stop:
         print('Not converted:', stop)
         return 1

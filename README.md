@@ -53,7 +53,7 @@ risk.
 - **64 conditionals, or 128** with a 64 KB settings chip ([below](#a-64-kb-settings-chip)). Each has two variables
   set by events, a function that combines them, a delay and four actions that send events. Consecutive
   conditionals can form a group, such as a signal mast.
-- **Track circuits** that work with Signal LCC nodes: eight received, or 64 with a 64 KB chip, and eight sent.
+- **Track circuits** that work with Signal LCC nodes: 32 received, or 64 with a 64 KB chip, and eight sent.
 - **16 lines** on the board's IO1 and IO2 connectors, each an input or an output with its own On and Off
   events. Inputs are debounced; outputs can hold or pulse.
 - **Clock times:** spans of time on an LCC fast clock, such as 22:00 until 06:00.
@@ -76,7 +76,7 @@ the board: the two differ only in pin 10 of IO2 and in the buttons.
 | Part | Details |
 |---|---|
 | CAN controller | MCP2517/2518FD on SPI0 (gp0–4) |
-| Settings chip | 24LC256 (32 KB), or 24LC512 (64 KB) for 128 conditionals; on I2C1 (gp6/7), address `0x50`, at 400 kHz |
+| Settings chip | 24LC256 (32 KB), or 24LC512 (64 KB) for 128 conditionals and 64 received track circuits; on I2C1 (gp6/7), address `0x50`, at 400 kHz |
 | Lines 1–8 | IO1 pins 1–4 and 7–10 (gp8–15). Pin 5 is ground, pin 6 the jumper-selected 3.3 V or 5 V |
 | Lines 9–16 | IO2 pins 1–4 and 7–10: gp16–22, then gp5 on v3.0 or gp26 on v2.95 (also IO3 pin 1) |
 | Blue and Gold buttons, v3.0 | gp5 and gp28: factory reset, held together at power-up. Line 16 shares the Blue button's pin |
@@ -115,8 +115,8 @@ To change a node over:
 6. Open the configuration, press **Restore...** and choose the file from step 1, then **Save Changes**. Every
    setting has the same name in both builds, so all of them are found. The event IDs stay the same.
 
-The track circuits received are 1 to 8 with Sources 1 to 8, as on a Tower LCC. Any of the 64 can be watched with
-Source "The track circuit in Number" and its number in **Number**.
+The track circuits received are 1 to 8 with Sources 1 to 8, as on a Tower LCC. Any of them, up to 32 on a 32 KB chip
+and 64 on a 64 KB one, can be watched with Source "The track circuit in Number" and its number in **Number**.
 
 ---
 
@@ -204,7 +204,7 @@ the top head passes yellow for half a second.
 ## Moving a Signal LCC-32H here
 
 The masts' settings have the 32H's names. The converter, [below](#moving-conditionals-from-tower-lcc-and-signal-lcc-32h-nodes),
-carries them with `--masts` or `--masts-only`, and checks them on the way:
+carries them with `--masts-of`, `--masts` or `--masts-only`, and checks them on the way:
 - It takes the heads that are in a mast, and the lamp heads with a lamp under individual control, with every
   setting, and numbers them from 1 again. Each 32H's are on a pixel string of their own: line 1 for the first 32H,
   then 2, 3 and 4. The restore file makes those lines pixel strings of WS2811 boards (RGB order), as a 32H drives.
@@ -214,6 +214,18 @@ carries them with `--masts` or `--masts-only`, and checks them on the way:
 - `report.md` counts the events the node will list, of 255 of each kind, and names those that don't fit. It lists
   the Set Aspect events that no node in the backups sends, and the masts whose track speeds no node watches.
 - The 32H's block file also sets its moved heads Disabled, so that the 32H and this node don't both drive them.
+
+**One Signal node for each 32H, with the conditionals that set its masts.** Give every node's backup, and name
+the 32H with `--masts-of`:
+```
+py -3 tools/gather_conditionals.py layout_configs/config.*.txt --masts-of layout_configs/config.02.01.57.11.00.14-*.txt --chip 64 -o layout_configs/north
+```
+It takes the 32H's masts, and from every node's conditionals the groups whose actions set those masts or their
+lamps. A group that also sets another 32H's masts, or none of these, stays where it is and isn't blocked; the
+report lists them under **Conditionals left out**. Run it once for each 32H, each into a folder of its own, and
+restore each folder's files: `signal_node_restore.txt` onto that 32H's Signal node, and the block files onto the
+old nodes. On one layout, a 32H of 29 masts took 87 conditionals and 28 track circuits from four nodes, which needs a 64 KB
+chip, and one of 13 masts took 33 and 11, which fit a 32 KB one.
 
 **One Signal node for each 32H, and the conditionals on another node.** This keeps each 32H's events in one node's
 lists. Make the conditionals' node as in the next section, from every node's backups. Then for each 32H:
@@ -265,7 +277,7 @@ just the same. Without `--masts` or `--masts-only` it moves only conditionals an
 Settings are translated by what they mean: the three kinds of node number some choices differently, such as "V1
 Only" and "Last (Single)". The tool stops, and writes no restore file, for anything this node can't do the same
 way: "AND with Next" or "OR with Next", an action that sends a track speed, a value it doesn't know, or more than
-this node's 64 conditionals and 8 received track circuits (128 and 64 with `--chip 64`).
+this node's 64 conditionals and 32 received track circuits (128 and 64 with `--chip 64`).
 
 A few things are changed on the way, and the report says each time:
 - Blocked conditionals are left out; groups stay together.
@@ -294,7 +306,7 @@ watch them in the OpenLCB Monitor.
 2. Give it its node ID: `N` and its 12 hex digits on the console, as `N05.01.01.01.94.22` or `N050101019422`.
    Check the ID in the reply, then type `Y`. Use one that no other node has. A
    board that already had an ID keeps it. Giving it another one sets everything back to the defaults.
-3. Type `v`. It must say `0 of 30912 bytes differ`, or `0 of 39872` with a 64 KB chip. Type it ten
+3. Type `v`. It must say `0 of 31680 bytes differ`, or `0 of 39872` with a 64 KB chip. Type it ten
    times. If it ever differs, set `I2C_CLOCK_HZ` to `100000` in [`BoardSettings.h`](BoardSettings.h) and
    note it: the pull-ups are then too weak for 400 kHz.
 4. Open the node's configuration in JMRI. Check that Live Status can be read, says `Running`, and can't

@@ -75,7 +75,7 @@
 #define USER_DEFINED_PRODUCER_COUNT                  255    // not more: the library lists them with an 8-bit counter
 #define USER_DEFINED_PRODUCER_RANGE_COUNT            34     // one for each mast's track circuit (signal_node_spec.md 6), two for the clock
 #define USER_DEFINED_CONSUMER_COUNT                  255    // not more, as above
-#define USER_DEFINED_CONSUMER_RANGE_COUNT            66     // one for each track circuit received (8, or 64 on a 64 KB chip), two for the clock
+#define USER_DEFINED_CONSUMER_RANGE_COUNT            66     // one for each track circuit received (32, or 64 on a 64 KB chip), two for the clock
 
 // =============================================================================
 // Configuration Memory (requires OPENLCB_COMPILE_CONFIG_MEMORY)

@@ -27,10 +27,10 @@
 #define CDI_LOGIC_SETTINGS_CLOCK_ADDR                130
 #define CDI_LOGIC_SETTINGS_END                       131
 
-// Segment Track Circuits Received: space 253, origin 144, 192 bytes
-#define CDI_TRACK_CIRCUITS_RECEIVED_ADDR             144
-#define CDI_TRACK_CIRCUITS_RECEIVED_CIRCUITS_ADDR    144
-#define CDI_TRACK_CIRCUITS_RECEIVED_END              336
+// Segment Track Circuits Received: space 253, origin 9472, 768 bytes
+#define CDI_TRACK_CIRCUITS_RECEIVED_ADDR             9472
+#define CDI_TRACK_CIRCUITS_RECEIVED_CIRCUITS_ADDR    9472
+#define CDI_TRACK_CIRCUITS_RECEIVED_END              10240
 
 // Segment Track Circuits Sent: space 253, origin 336, 640 bytes
 #define CDI_TRACK_CIRCUITS_SENT_ADDR                 336
@@ -52,15 +52,15 @@
 #define CDI_CONDITIONALS_CONDITIONALS_ADDR           2048
 #define CDI_CONDITIONALS_END                         9472
 
-// Segment Rule to Aspect: space 253, origin 9472, 17920 bytes
-#define CDI_RULE_TO_ASPECT_ADDR                      9472
-#define CDI_RULE_TO_ASPECT_SIGNAL_HEADS_ADDR         9472
-#define CDI_RULE_TO_ASPECT_END                       27392
+// Segment Rule to Aspect: space 253, origin 10240, 17920 bytes
+#define CDI_RULE_TO_ASPECT_ADDR                      10240
+#define CDI_RULE_TO_ASPECT_SIGNAL_HEADS_ADDR         10240
+#define CDI_RULE_TO_ASPECT_END                       28160
 
-// Segment Individual Lamp Control: space 253, origin 27392, 3520 bytes
-#define CDI_INDIVIDUAL_LAMP_CONTROL_ADDR             27392
-#define CDI_INDIVIDUAL_LAMP_CONTROL_LAMP_HEADS_ADDR  27392
-#define CDI_INDIVIDUAL_LAMP_CONTROL_END              30912
+// Segment Individual Lamp Control: space 253, origin 28160, 3520 bytes
+#define CDI_INDIVIDUAL_LAMP_CONTROL_ADDR             28160
+#define CDI_INDIVIDUAL_LAMP_CONTROL_LAMP_HEADS_ADDR  28160
+#define CDI_INDIVIDUAL_LAMP_CONTROL_END              31680
 
 // Segment Live Status: space 253, origin 1048576, 704 bytes
 #define CDI_LIVE_STATUS_ADDR                         1048576

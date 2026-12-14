@@ -27,7 +27,7 @@
 #define LOGIC_NODE_CIRCUITS 64          /* track circuits received */
 #elif I2C_DEVICESIZE == 32768
 #define LOGIC_NODE_CONDITIONALS 64
-#define LOGIC_NODE_CIRCUITS 8
+#define LOGIC_NODE_CIRCUITS 32          /* Signal: the Logic node has 8 (signal_node_spec.md 7.1) */
 #else
 #error "The Signal node needs a 32 KB or 64 KB settings chip: set I2C_DEVICESIZE in BoardSettings.h"
 #endif
@@ -66,11 +66,7 @@ typedef struct {
     uint8_t clock;                      /* 0 none, 1 default fast clock, 2 real time, 3 and 4 alternates */
     uint8_t spare1[13];
 
-#if LOGIC_NODE_CIRCUITS == 8
-    LogicStoredCircuit circuitReceived[8];
-#else
-    uint8_t unused[192];                /* where a 32 KB chip has its track circuits received */
-#endif
+    uint8_t unused[192];                /* where the Logic node's 32 KB layout has its track circuits received */
     struct {
         char description[16];
         uint8_t event[8][8];            /* one for each speed */
@@ -89,9 +85,7 @@ typedef struct {
 
     uint8_t spare2[240];
     LogicStoredConditional conditional[LOGIC_NODE_CONDITIONALS];
-#if LOGIC_NODE_CIRCUITS == 64
-    LogicStoredCircuit circuitReceived[64];
-#endif
+    LogicStoredCircuit circuitReceived[LOGIC_NODE_CIRCUITS];   /* Signal: after the conditionals on both chips */
     SignalSettings signal;              /* Signal: the 32H's Rule to Aspect and Individual Lamp Control */
 } LogicSettings;
 
@@ -104,10 +98,10 @@ static_assert(offsetof(LogicSettings, line) == 1168, "lines");
 static_assert(offsetof(LogicSettings, conditional) == 2048, "conditionals");
 static_assert(sizeof(LogicStoredConditional) == 116, "one conditional");
 static_assert(sizeof(LogicStoredCircuit) == 24, "one track circuit received");
-#if LOGIC_NODE_CIRCUITS == 8
-static_assert(offsetof(LogicSettings, circuitReceived) == 144, "track circuits received");
-static_assert(offsetof(LogicSettings, signal) == 9472, "signal heads");
-static_assert(sizeof(LogicSettings) == 30912, "the end of the settings");
+#if I2C_DEVICESIZE == 32768
+static_assert(offsetof(LogicSettings, circuitReceived) == 9472, "track circuits received");
+static_assert(offsetof(LogicSettings, signal) == 10240, "signal heads");
+static_assert(sizeof(LogicSettings) == 31680, "the end of the settings");
 #else
 static_assert(offsetof(LogicSettings, circuitReceived) == 16896, "track circuits received");
 static_assert(offsetof(LogicSettings, signal) == 18432, "signal heads");
@@ -122,8 +116,8 @@ static_assert(sizeof(LogicSettings) == 39872, "the end of the settings");
  */
 #define LOGIC_RECORDS 4
 #define LOGIC_RECORD_BYTES 256
-#if LOGIC_NODE_CIRCUITS == 8
-#define LOGIC_RECORDS_ADDRESS 31488
+#if I2C_DEVICESIZE == 32768
+#define LOGIC_RECORDS_ADDRESS 31680     /* Signal: the last 1 KB below the protected bytes */
 #define LOGIC_PAGE_BYTES 64
 #else
 #define LOGIC_RECORDS_ADDRESS 64256

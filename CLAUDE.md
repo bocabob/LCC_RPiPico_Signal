@@ -45,7 +45,7 @@ signals are plain C without Arduino or LCC includes, so that they run in PC test
 | [LCC_RPiPico_Signal.ino](LCC_RPiPico_Signal.ino) | Boot, console, `loop()` |
 | [src/pico/rpi_pico_drivers.cpp](src/pico/rpi_pico_drivers.cpp) | As on the other nodes, plus whole-page writes and the chip size check |
 | [test/test_firmware.cpp](test/test_firmware.cpp) | Includes the `.ino` and runs `setup()` and `loop()` on a simulated board, bus and pins |
-| [tools/gather_conditionals.py](tools/gather_conditionals.py) | Gathers Tower LCC and Signal LCC-32H conditionals from JMRI backups into one file to restore here; with `--masts` or `--masts-only`, the 32Hs' masts too (signal_node_spec.md 9). Tests: `test/test_gather_conditionals.py` |
+| [tools/gather_conditionals.py](tools/gather_conditionals.py) | Gathers Tower LCC and Signal LCC-32H conditionals from JMRI backups into one file to restore here; with `--masts`, `--masts-only` or `--masts-of`, the 32Hs' masts too (signal_node_spec.md 9). Tests: `test/test_gather_conditionals.py` |
 
 ### Key Data Flow
 1. Event on the bus → `Callbacks_on_pc_event_report()` → the engine's queue → `LogicNode_run()` from `loop()` →
@@ -80,12 +80,13 @@ signals are plain C without Arduino or LCC includes, so that they run in PC test
   checked in `config_mem_helper.cpp`, not by the library.
 - **States are saved only while the logic runs,** never during startup (§8.3).
 - **Writing the defaults ends with the first page,** so a power cut halfway is noticed at the next boot.
-- **Two builds,** chosen by `I2C_DEVICESIZE` in `BoardSettings.h`: 32768 (64 conditionals, 8 received track
-  circuits) or 65536 (128 and 64). Both have all 32 heads and 32 lamp heads; saved records are 256 bytes in both. The line is inside `#ifndef`, so the PC tests build both with `-D`. To compile
+- **Two builds,** chosen by `I2C_DEVICESIZE` in `BoardSettings.h`: 32768 (64 conditionals, 32 received track
+  circuits; the Logic node has 8) or 65536 (128 and 64). Both put the track circuits received after the
+  conditionals, and 144–335 is unused; the 32 KB chip has no byte to spare. Both have all 32 heads and 32 lamp heads; saved records are 256 bytes in both. The line is inside `#ifndef`, so the PC tests build both with `-D`. To compile
   the other one without editing the file, give arduino-cli `--build-property compiler.c.extra_flags=-DI2C_DEVICESIZE=32768`
   and the same for `compiler.cpp.extra_flags`, with a build path of its own.
 - **After `CDI.xml` changes** run `py -3 tools/make_from_cdi.py`. The PC tests check that everything it makes is up
-  to date. Its CHANGES list moves the signal segments for 64 KB. Bump `EEPROM_VERSION` (0xB1 now; the Logic node
+  to date. Its CHANGES list moves the signal segments for 64 KB. Bump `EEPROM_VERSION` (0xB2 now; the Logic node
   uses 0xA1 on) only if something stored moves.
 - **Lines** are read and written through hooks in `callbacks.cpp`, so `logic_node.c` stays free of Arduino. The
   **fast clock** is the library's broadcast time consumer; the Clock setting takes effect at the next start, because

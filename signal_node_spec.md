@@ -1,6 +1,6 @@
 # Signal node specification
 
-**Version 0.3, 2026-12-14.** Phase L4 of [`logic_node_spec.md`](../LCC_RPiPico_Common/logic_node_spec.md):
+**Version 0.4, 2026-12-14.** Phase L4 of [`logic_node_spec.md`](../LCC_RPiPico_Common/logic_node_spec.md):
 "Masts on NeoPixel strings, as a Signal LCC-32H drives them, so its masts can move here too."
 
 The Signal node is the Logic node with signal masts added. Everything in `logic_node_spec.md` holds here
@@ -190,19 +190,28 @@ eight events one by one. The library has room for 34 producer ranges: 32 masts a
 
 ### 7.1 The map
 
-The Logic node's settings stay where `logic_node_spec.md` 7.1 puts them. The signal settings follow them:
+The Logic node's settings stay where `logic_node_spec.md` 7.1 puts them, but for the track circuits received on a
+32 KB chip (ours): there are 32 of them, not 8, after the conditionals as on a 64 KB chip, and 144–335 is unused on
+both chips. The signal settings follow them:
 
 | Space 253 | 32 KB chip | 64 KB chip |
 |---|---|---|
-| Logic node settings | 0–9471 | 0–18431 |
-| Rule to Aspect: 32 heads of 560 bytes | 9472–27391 | 18432–36351 |
-| Individual Lamp Control: 32 lamp heads of 110 bytes | 27392–30911 | 36352–39871 |
-| Free | 30912–31487 | 39872–64255 |
-| Saved states, 4 records of 256 bytes (8) | 31488–32511 | 64256–65279 |
+| Logic node settings, conditionals | 0–9471 | 0–16895 |
+| Track circuits received: 24 bytes each | 9472–10239 (32) | 16896–18431 (64) |
+| Rule to Aspect: 32 heads of 560 bytes | 10240–28159 | 18432–36351 |
+| Individual Lamp Control: 32 lamp heads of 110 bytes | 28160–31679 | 36352–39871 |
+| Free | none | 39872–64255 |
+| Saved states, 4 records of 256 bytes (8) | 31680–32703 | 64256–65279 |
 | Protected region (Node Standard §7.1) | 32704– | 65472– |
 | Live status (7.4) | 0x100000– | 0x100000– |
 
-On a 64 KB chip the space that `logic_node_spec.md` keeps for EventScript is 39872–64255.
+The 32 KB chip is full: the EventScript space of `logic_node_spec.md` holds the masts here. More than 32 track
+circuits would need room taken from the masts' settings. On a 64 KB chip the space kept for EventScript is
+39872–64255.
+
+Every setting keeps its name, so JMRI restores a Logic node's backup, or the other build's, by name. The track
+circuits watched with Sources 1 to 8 are 1 to 8, as on a Tower LCC; the others are watched with "The track circuit
+in Number".
 
 ### 7.2 A head and a lamp head
 
@@ -256,8 +265,8 @@ The conditionals stay at 64. The page is 704 bytes on a 32 KB chip and 1216 on a
 
 ### 7.5 Versions
 
-`EEPROM_VERSION` 0xB1 (the Logic node's are 0xA1 on): a chip written by a Logic node, or any other, gets this
-node's defaults at the first start. SNIP software version 35.1. The fallback node ID, before one is given with the
+`EEPROM_VERSION` 0xB2 (the Logic node's are 0xA1 on): a chip written by a Logic node, or any other, gets this
+node's defaults at the first start. 0xB1 had 8 track circuits received on a 32 KB chip. SNIP software version 35.1. The fallback node ID, before one is given with the
 console's `N`, is `05.01.01.01.94.FD` (the Logic node's is `FE`).
 
 ## 8. Saved states
@@ -283,7 +292,9 @@ string (5.2).
 
 **The converter** (ours). `tools/gather_conditionals.py --masts` writes a 32H's masts with the conditionals into one
 restore file, and `--masts-only` writes only the masts, for a Signal node beside the node that holds the
-conditionals. Either way:
+conditionals. `--masts-of` writes the masts of the 32Hs it names with only the conditionals that set them: a group,
+whole, whose actions send a Set Aspect, Lamp On or Lamp Off of the moved masts and lamps, and none of another 32H's
+in the backups. The other groups stay where they are, unblocked, and the report lists them. Each way:
 - It takes each 32H's heads that are in a mast (an Enabled head and the Linked heads right after it) and its lamp
   heads with a lamp under individual control, in their order, numbered from 1 again, with every setting. A Linked
   head with no Enabled head above it is left out.
@@ -327,8 +338,9 @@ node.
   Aspect is Set listed, six Aspect Cleared not.
 - `test/test_firmware.cpp`: a two-head mast set up as JMRI writes it, run from the bus, with its pixels, status,
   the answers to Identify Events and Identify Producer (with the track speed's range), the console and a power cut.
-- `test/test_gather_conditionals.py`: the converter's `--masts` and `--masts-only` on small 32H backups: heads and
-  lamp heads carried and packed, lines, block files, notes, event lists and checks, and when they don't fit.
+- `test/test_gather_conditionals.py`: the converter's `--masts`, `--masts-only` and `--masts-of` on small 32H
+  backups: heads and lamp heads carried and packed, lines, block files, notes, event lists and checks, when they
+  don't fit, and which groups `--masts-of` takes and leaves.
 
 Bench tests with real strings are phase L4's next step.
 
@@ -351,7 +363,9 @@ Bench tests with real strings are phase L4's next step.
     produced list's order: speeds, Aspect is Set, Aspect Cleared (6).
 15. The layout of 7.1 and 7.2, the default events of 7.3, the status of 7.4, the records of 8.
 16. Lamp Description of 16 characters (7.2).
-17. The converter's way with masts: packed heads, a line for each 32H, block files that disable them (9).
+17. The converter's way with masts: packed heads, a line for each 32H, block files that disable them, and
+    `--masts-of` choosing groups by the masts their actions set (9).
+18. 32 track circuits received on a 32 KB chip, after the conditionals (7.1).
 
 ## 13. Phases
 

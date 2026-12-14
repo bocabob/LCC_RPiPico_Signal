@@ -24,19 +24,19 @@ ARRAYS = 'openlcb_user_config.c'
 
 # What changes for 64 KB, and how many times each must be found.
 CHANGES = [
-    ('<segment origin="144" space="253">\n        <name>Track Circuits Received</name>\n        <group replication="8">',
+    ('<segment origin="9472" space="253">\n        <name>Track Circuits Received</name>\n        <group replication="32">',
      '<segment origin="16896" space="253">\n        <name>Track Circuits Received</name>\n        <group replication="64">', 1),
     ('<segment origin="2048" space="253">\n        <name>Conditionals</name>\n        <group replication="64">',
      '<segment origin="2048" space="253">\n        <name>Conditionals</name>\n        <group replication="128">', 1),
-    ('other conditional (1-64), clock time (1-8) or track circuit received (1-8).',
+    ('other conditional (1-64), clock time (1-8) or track circuit received (1-32).',
      'other conditional (1-128), clock time (1-8) or track circuit received (1-64).', 2),
     ('track circuit received (1-64).</description>\n                    <min>0</min>\n                    <max>64</max>',
      'track circuit received (1-64).</description>\n                    <min>0</min>\n                    <max>128</max>', 2),
     ('<group replication="64" offset="10">\n            <name>Conditionals</name>',
      '<group replication="128" offset="10">\n            <name>Conditionals</name>', 1),
-    ('<segment origin="9472" space="253">\n        <name>Rule to Aspect</name>',
+    ('<segment origin="10240" space="253">\n        <name>Rule to Aspect</name>',
      '<segment origin="18432" space="253">\n        <name>Rule to Aspect</name>', 1),
-    ('<segment origin="27392" space="253">\n        <name>Individual Lamp Control</name>',
+    ('<segment origin="28160" space="253">\n        <name>Individual Lamp Control</name>',
      '<segment origin="36352" space="253">\n        <name>Individual Lamp Control</name>', 1),
 ]
 

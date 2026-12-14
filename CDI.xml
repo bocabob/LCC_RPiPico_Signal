@@ -64,9 +64,9 @@
             </map>
         </int>
     </segment>
-    <segment origin="144" space="253">
+    <segment origin="9472" space="253">
         <name>Track Circuits Received</name>
-        <group replication="8">
+        <group replication="32">
             <name>Circuits</name>
             <repname></repname>
             <string size="16">
@@ -253,7 +253,7 @@
                 </int>
                 <int size="1">
                     <name>Number</name>
-                    <description>Which line (1-16), other conditional (1-64), clock time (1-8) or track circuit received (1-8).</description>
+                    <description>Which line (1-16), other conditional (1-64), clock time (1-8) or track circuit received (1-32).</description>
                     <min>0</min>
                     <max>64</max>
                     <default>0</default>
@@ -329,7 +329,7 @@
                 </int>
                 <int size="1">
                     <name>Number</name>
-                    <description>Which line (1-16), other conditional (1-64), clock time (1-8) or track circuit received (1-8).</description>
+                    <description>Which line (1-16), other conditional (1-64), clock time (1-8) or track circuit received (1-32).</description>
                     <min>0</min>
                     <max>64</max>
                     <default>0</default>
@@ -413,7 +413,7 @@
             </group>
         </group>
     </segment>
-    <segment origin="9472" space="253">
+    <segment origin="10240" space="253">
         <name>Rule to Aspect</name>
         <description>Signal masts, set up as on an RR-CirKits Signal LCC-32H, so that a 32H's masts restore here from a JMRI backup. A mast is an Enabled head and the heads Linked to Previous right after it: the Enabled head's rules are the mast's, and each head of the mast lights its own lamps for each rule. A head is one pixel on a line's pixel string, and its three lamps are the pixel's three outputs.</description>
         <group replication="32">
@@ -580,7 +580,7 @@
             </group>
         </group>
     </segment>
-    <segment origin="27392" space="253">
+    <segment origin="28160" space="253">
         <name>Individual Lamp Control</name>
         <description>Lamps turned on and off by events of their own, one pixel output each: for lamps that no mast uses, such as a marker lamp or a dwarf's spare.</description>
         <group replication="32">
