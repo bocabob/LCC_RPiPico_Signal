@@ -65,7 +65,7 @@
 // --------------------------------------------
 
 // Define the size of the EEPROM chip or use 4096 if using emulated internal flash storage.
-// This node builds for 32768 (64 conditionals, 8 track circuits received) or 65536 (128 and 64).
+// This node builds for 32768 (64 conditionals, 32 track circuits received) or 65536 (128 and 64).
 // The #ifndef lets the PC tests build both (test/run_tests.py).
 #ifndef I2C_DEVICESIZE
 #define I2C_DEVICESIZE      65536  // 24LC512

@@ -5,10 +5,11 @@ the [Logic node](../LCC_RPiPico_Logic) with signals added: its conditionals, tra
 times, plus 32 signal heads and 32 lamp heads set up as on an RR-CirKits Signal LCC-32H, lit by WS2811 driver
 boards or WS2812 pixels on up to four of the board's lines. A 32H's masts restore here from its JMRI backup.
 
-**Status (2026-12-14):** phase S1, the firmware. It builds for the Pico 2 (32 KB and 64 KB chips) and passes its
-PC tests, which run the whole firmware on a simulated board and bus. **It has not run on a board yet:** the
-[Bench test](#bench-test) is next. The Logic node's own parts passed on that node's bench; here they are still
-to be repeated.
+**Status (2026-12-16):** the whole [Bench test](#bench-test) has passed, on a v3.0 board with the 32 KB build:
+the Logic node's parts A to G, and part H, a two-head mast and a lamp head on a string of WS2811 boards and a
+32H's backup restored. The firmware (phase S1) builds for the Pico 2 (32 KB and 64 KB chips) and passes its PC
+tests, which run the whole firmware on a simulated board and bus. Still to come: a string of WS2812 pixels and
+the 64 KB build on a board, then a 32H's masts and conditionals on the layout (phase S4).
 
 What it does exactly is in [`signal_node_spec.md`](signal_node_spec.md) for the signals, and
 [`logic_node_spec.md`](../LCC_RPiPico_Common/logic_node_spec.md) in `LCC_RPiPico_Common`, the folder that must
@@ -295,8 +296,9 @@ A few things are changed on the way, and the report says each time:
 
 ## Bench test
 
-Not yet run on this node. Parts A to G are the [Logic node's](../LCC_RPiPico_Logic/README.md#bench-test), which
-passed there; here they check that nothing of the Logic node broke. Part H is the signals'.
+Parts A to H passed on 2026-12-16, on a v3.0 board with the 32 KB build. Parts A to G are the
+[Logic node's](../LCC_RPiPico_Logic/README.md#bench-test), which passed there too; here they check that nothing
+of the Logic node broke. Part H is the signals'.
 
 Use a bench bus with no layout on it: node, JMRI's adapter, and power. Event numbers below are the last
 two bytes of the node's own event IDs, so `10.04` on node `05.01.01.01.94.22` means

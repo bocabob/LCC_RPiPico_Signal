@@ -344,7 +344,8 @@ node.
   backups: heads and lamp heads carried and packed, lines, block files, notes, event lists and checks, when they
   don't fit, which groups `--masts-of` takes and leaves, and which events `--blank-unused` leaves blank.
 
-Bench tests with real strings are phase L4's next step.
+On 2026-12-16 the README's whole bench test passed on a v3.0 board with the 32 KB build: the Logic node's
+parts, and part H, a two-head mast and a lamp head on a string of WS2811 boards and a 32H's backup restored.
 
 ## 12. Decisions marked ours
 
@@ -375,6 +376,6 @@ Bench tests with real strings are phase L4's next step.
 | Phase | | State |
 |---|---|---|
 | S1 | This firmware: masts, lamps, pixel strings, CDI that restores a 32H's masts, PC tests | done, 2026-12-14 |
-| S2 | Bench: a string of WS2811 boards and one of WS2812 pixels; flash, effects, fade by eye; a 32H backup restored | to do |
+| S2 | Bench: a string of WS2811 boards and one of WS2812 pixels; flash, effects, fade by eye; a 32H backup restored | WS2811 boards and a 32H backup: passed, 2026-12-16 (README's bench part H). A WS2812 string: to do |
 | S3 | `tools/gather_conditionals.py` to write the masts with the conditionals, or alone, and to say when a 32H's masts don't fit (9) | done, 2026-12-14 |
 | S4 | On the layout: a 32H's masts and conditionals moved here | to do |
