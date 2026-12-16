@@ -1,5 +1,5 @@
 /** \copyright
- * Copyright (c) 2025, Jim Kueneman
+ * Copyright (c) 2025, Bob Gamble
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -29,7 +29,7 @@
  * Everything between the LCC library and the logic and signals (logic_node.h). Nothing else in the
  * node calls the library's event functions or is called by them.
  *
- * @author Jim Kueneman, Bob Gamble
+ * @author Bob Gamble
  * @date 31 Dec 2025 (LCC_RPiPico_PixelLights); the Logic node 12 Dec 2026; this node 14 Dec 2026
  */
 

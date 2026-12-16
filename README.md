@@ -16,7 +16,7 @@ What it does exactly is in [`signal_node_spec.md`](signal_node_spec.md) for the 
 sit next to this one, for everything else. The conventions shared with the other nodes are in
 [`LCC_NODE_STANDARD.md`](../LCC_RPiPico_Common/LCC_NODE_STANDARD.md) there.
 
-**Authors:** Jim Kueneman, Bob Gamble
+**Author:** Bob Gamble
 **Credit:** the conditional model, the Rule to Aspect model and the names of their settings come from the
 Tower LCC and Signal LCC-32H manuals by RR-CirKits, Inc. This is an independent implementation written from
 those manuals.

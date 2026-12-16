@@ -1,5 +1,5 @@
 /** \copyright
- * Copyright (c) 2026, Jim Kueneman & Bob Gamble
+ * Copyright (c) 2026, Bob Gamble
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -35,7 +35,7 @@
  * Core 0 does everything, the pixel strings too (their bytes go out by DMA). Core 1 only feeds the
  * hardware watchdog.
  *
- * @author Jim Kueneman, Bob Gamble
+ * @author Bob Gamble
  * @date 7 Jan 2025 - 4 Mar 2026 (LCC_RPiPico_PixelLights); the Logic node 12 Dec 2026; this node 14 Dec 2026
  */
 
